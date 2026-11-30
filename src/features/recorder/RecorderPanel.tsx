@@ -7,6 +7,8 @@ import { METER_FLOOR_DB } from "../../shared/constants";
 import { SPACING } from "../../theme/tokens";
 import { useTheme } from "../../theme/ThemeProvider";
 import type { MeterSummary } from "../../audio/meterSummary";
+import type { EchoEnvelope } from "../../audio/echoEnvelope";
+import { EchoRings } from "./EchoRings";
 import type {
   RecorderPhase,
   SessionError,
@@ -18,6 +20,7 @@ interface Props {
   levelDb: number | null;
   error: SessionError | null;
   summary: MeterSummary | null;
+  envelope: EchoEnvelope;
   onStart: () => void;
   onStop: () => void;
   onResume: () => void;
@@ -53,6 +56,7 @@ export function RecorderPanel(props: Props) {
       >
         {formatClock(elapsedMs)}
       </AppText>
+      <EchoRings peaks={props.envelope.peaks} />
       <MeterReadout {...props} />
       {error ? <ErrorBlock error={error} /> : null}
       {phase === "paused" ? <PrimaryAction label="Resume recording" onPress={props.onResume} /> : null}
