@@ -1,4 +1,5 @@
 import { getDatabase } from "./database";
+import { resolveAudioFile } from "./audioFiles";
 
 export type RecordingState =
   | "capturing"
@@ -103,12 +104,28 @@ export async function getById(id: string): Promise<Recording | null> {
   return row ? toRecording(row) : null;
 }
 
-export async function listReady(): Promise<Recording[]> {
+export async function listArchive(): Promise<Recording[]> {
   const db = await getDatabase();
   const rows = await db.getAllAsync<RecordingRow>(
-    `SELECT ${COLUMNS} FROM recordings WHERE state = 'ready' ORDER BY created_at_ms DESC`,
+    `SELECT ${COLUMNS} FROM recordings WHERE state IN ('ready', 'purging') ORDER BY created_at_ms DESC`,
   );
   return rows.map(toRecording);
+}
+
+export async function deleteRecording(id: string): Promise<void> {
+  const db = await getDatabase();
+  await db.runAsync(
+    "UPDATE recordings SET state = 'purging', updated_at_ms = ? WHERE id = ? AND state = 'ready'",
+    [Date.now(), id],
+  );
+  const recording = await getById(id);
+  if (!recording || recording.state !== "purging") return;
+
+  if (recording.relativeFilename) {
+    const file = resolveAudioFile(recording.relativeFilename);
+    if (file.exists) file.delete();
+  }
+  await db.runAsync("DELETE FROM recordings WHERE id = ? AND state = 'purging'", [id]);
 }
 
 export const MAX_RECORDING_TITLE_LENGTH = 120;
