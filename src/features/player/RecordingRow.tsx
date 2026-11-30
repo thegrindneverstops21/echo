@@ -38,14 +38,17 @@ export function RecordingRow(props: Props) {
         {recording.state === "purging" ? (
           <AppText variant="meta" tone="textMuted">Deletion incomplete</AppText>
         ) : null}
-        {isActive && !deleting ? <PlaybackStrip {...props} /> : null}
+        {recording.state === "unavailable" ? (
+          <AppText variant="meta" tone="textMuted">Audio file missing</AppText>
+        ) : null}
+        {recording.state === "ready" && isActive && !deleting ? <PlaybackStrip {...props} /> : null}
       </View>
       <View style={styles.actions}>
         {recording.state === "ready" ? (
-          <>
-            <CompactAction label={verb} onPress={onToggle} disabled={deleting} />
-            <CompactAction label="Rename" onPress={props.onRename} disabled={deleting} />
-          </>
+          <CompactAction label={verb} onPress={onToggle} disabled={deleting} />
+        ) : null}
+        {recording.state !== "purging" ? (
+          <CompactAction label="Rename" onPress={props.onRename} disabled={deleting} />
         ) : null}
         <CompactAction
           label={recording.state === "purging" ? "Retry delete" : "Delete"}
