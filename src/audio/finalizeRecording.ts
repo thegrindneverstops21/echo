@@ -16,6 +16,7 @@ interface FinalizeInput {
   id: string;
   recorderUri: string | null;
   expectedFileName: string;
+  recovered?: boolean;
 }
 
 // Returns a recording only after file AND database state have been read back.
@@ -41,6 +42,7 @@ export async function finalizeRecording(
     durationMs,
     fileSizeBytes: facts.sizeBytes,
     nowMs: Date.now(),
+    recovered: input.recovered,
   });
   return verifyPersisted(input.id, relativeFilename);
 }
