@@ -70,6 +70,7 @@ export function useRecorderSession(onSaved: (recording: Recording) => void) {
   const start = useCallback(async () => {
     if (busyRef.current || phaseRef.current !== "idle") return;
     busyRef.current = true;
+    sessionIdRef.current = null;
     setError(null);
     setSummary(null);
     try {
@@ -110,5 +111,12 @@ export function useRecorderSession(onSaved: (recording: Recording) => void) {
     }
   }, [recorder, moveTo, fail, onSaved]);
 
-  return { phase, elapsedMs, levelDb, error, summary, start, stop };
+  const reset = () => {
+    setElapsedMs(0);
+    setLevelDb(null);
+    setError(null);
+    setSummary(null);
+  };
+
+  return { phase, elapsedMs, levelDb, error, summary, start, stop, reset };
 }
