@@ -1,9 +1,10 @@
-import { StyleSheet, View } from "react-native";
+import { useState } from "react";
+import { Pressable, StyleSheet, View } from "react-native";
 import { AppText } from "../../shared/ui/AppText";
 import { CompactAction } from "../../shared/ui/PrimaryAction";
 import { formatClock, formatDateTime } from "../../shared/format";
-import { SKIP_SECONDS } from "../../shared/constants";
-import { SPACING } from "../../theme/tokens";
+import { MS_PER_SECOND, SKIP_SECONDS } from "../../shared/constants";
+import { MIN_TOUCH_TARGET, RADIUS, SPACING } from "../../theme/tokens";
 import { useTheme } from "../../theme/ThemeProvider";
 import type { Recording } from "../../storage/recordingsRepository";
 
@@ -15,11 +16,14 @@ interface Props {
   playerDurationMs: number;
   onToggle: () => void;
   onRename: () => void;
+  onDelete: () => void;
+  deleting: boolean;
   onSkip: (direction: 1 | -1) => void;
+  onSeek: (seconds: number) => void;
 }
 
 export function RecordingRow(props: Props) {
-  const { recording, isActive, isPlaying, onToggle } = props;
+  const { recording, isActive, isPlaying, onToggle, deleting } = props;
   const { palette } = useTheme();
   const verb = isActive && isPlaying ? "Pause" : "Play";
   return (
@@ -31,11 +35,23 @@ export function RecordingRow(props: Props) {
         <AppText variant="meta" tone="textMuted">
           {`${formatDateTime(recording.createdAtMs)} · ${formatClock(recording.durationMs ?? 0)}`}
         </AppText>
-        {isActive ? <PlaybackStrip {...props} /> : null}
+        {recording.state === "purging" ? (
+          <AppText variant="meta" tone="textMuted">Deletion incomplete</AppText>
+        ) : null}
+        {isActive && !deleting ? <PlaybackStrip {...props} /> : null}
       </View>
       <View style={styles.actions}>
-        <CompactAction label={verb} onPress={onToggle} />
-        <CompactAction label="Rename" onPress={props.onRename} />
+        {recording.state === "ready" ? (
+          <>
+            <CompactAction label={verb} onPress={onToggle} disabled={deleting} />
+            <CompactAction label="Rename" onPress={props.onRename} disabled={deleting} />
+          </>
+        ) : null}
+        <CompactAction
+          label={recording.state === "purging" ? "Retry delete" : "Delete"}
+          onPress={props.onDelete}
+          disabled={deleting}
+        />
       </View>
     </View>
   );
@@ -46,17 +62,53 @@ function PlaybackStrip({
   playerDurationMs,
   recording,
   onSkip,
+  onSeek,
 }: Props) {
+  const { palette } = useTheme();
+  const [width, setWidth] = useState(0);
   const total =
     playerDurationMs > 0 ? playerDurationMs : (recording.durationMs ?? 0);
+  const position = Math.min(Math.max(positionMs, 0), total);
+  const progress = total > 0 ? position / total : 0;
   return (
-    <View style={styles.strip}>
+    <View>
       <AppText
         variant="meta"
         tone="signal"
-      >{`${formatClock(positionMs)} / ${formatClock(total)}`}</AppText>
-      <CompactAction label={`-${SKIP_SECONDS}s`} onPress={() => onSkip(-1)} />
-      <CompactAction label={`+${SKIP_SECONDS}s`} onPress={() => onSkip(1)} />
+      >{`${formatClock(position)} / ${formatClock(total)}`}</AppText>
+      <Pressable
+        accessibilityRole="adjustable"
+        accessibilityLabel="Playback position"
+        accessibilityValue={{
+          min: 0,
+          max: total,
+          now: position,
+          text: `${formatClock(position)} of ${formatClock(total)}`,
+        }}
+        accessibilityState={{ disabled: playerDurationMs <= 0 }}
+        accessibilityActions={[{ name: "increment" }, { name: "decrement" }]}
+        onAccessibilityAction={({ nativeEvent }) => {
+          if (playerDurationMs <= 0) return;
+          if (nativeEvent.actionName === "increment") onSkip(1);
+          if (nativeEvent.actionName === "decrement") onSkip(-1);
+        }}
+        disabled={playerDurationMs <= 0}
+        onLayout={({ nativeEvent }) => setWidth(nativeEvent.layout.width)}
+        onPress={({ nativeEvent }) => {
+          if (width > 0) {
+            onSeek((nativeEvent.locationX / width) * playerDurationMs / MS_PER_SECOND);
+          }
+        }}
+        style={styles.seekArea}
+      >
+        <View pointerEvents="none" style={[styles.track, { backgroundColor: palette.outline }]}>
+          <View style={[styles.track, { width: `${progress * 100}%`, backgroundColor: palette.signal }]} />
+        </View>
+      </Pressable>
+      <View style={styles.strip}>
+        <CompactAction label={`-${SKIP_SECONDS}s`} disabled={!playerDurationMs} onPress={() => onSkip(-1)} />
+        <CompactAction label={`+${SKIP_SECONDS}s`} disabled={!playerDurationMs} onPress={() => onSkip(1)} />
+      </View>
     </View>
   );
 }
@@ -71,11 +123,12 @@ const styles = StyleSheet.create({
   },
   text: { flex: 1, gap: SPACING.xs },
   actions: { gap: SPACING.xs },
+  seekArea: { minHeight: MIN_TOUCH_TARGET, justifyContent: "center", direction: "ltr" },
+  track: { height: SPACING.sm, borderRadius: RADIUS.round, overflow: "hidden" },
   strip: {
     flexDirection: "row",
     alignItems: "center",
     gap: SPACING.sm,
-    marginTop: SPACING.sm,
     flexWrap: "wrap",
   },
 });
