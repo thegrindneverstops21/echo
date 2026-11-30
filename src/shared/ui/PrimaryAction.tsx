@@ -57,6 +57,7 @@ export function CompactAction(props: Omit<Props, "kind">) {
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={props.label}
+      accessibilityHint={props.accessibilityHint}
       accessibilityState={{ disabled: props.disabled ?? false }}
       disabled={props.disabled}
       onPress={props.onPress}
