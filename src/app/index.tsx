@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { FlatList, StyleSheet, View } from "react-native";
+import { useRef, useState } from "react";
+import { FlatList, Modal, StyleSheet, View } from "react-native";
 import { Screen } from "../shared/ui/Screen";
 import { AppText } from "../shared/ui/AppText";
 import { StatusBanner } from "../shared/ui/StatusBanner";
@@ -9,7 +9,8 @@ import { useLibrary } from "../features/library/useLibrary";
 import { ArchiveInput } from "../features/library/ArchiveInput";
 import { RenameRecordingDialog } from "../features/library/RenameRecordingDialog";
 import { CompactAction } from "../shared/ui/PrimaryAction";
-import type { Recording } from "../storage/recordingsRepository";
+import { deleteRecording, type Recording } from "../storage/recordingsRepository";
+import { toMessage } from "../shared/errors";
 import { useRecorderSession } from "../audio/useRecorderSession";
 import { usePlayback } from "../audio/usePlayback";
 import { SPACING } from "../theme/tokens";
@@ -20,6 +21,10 @@ export default function HomeScreen() {
   const session = useRecorderSession(() => void library.reload());
   const [search, setSearch] = useState("");
   const [renaming, setRenaming] = useState<Recording | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<Recording | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const deleteInFlight = useRef(false);
   const query = search.trim().toLowerCase();
   const recordings = query
     ? library.items.filter((item) => item.title.toLowerCase().includes(query))
@@ -28,6 +33,31 @@ export default function HomeScreen() {
   const startRecording = () => {
     playback.pause();
     void session.start();
+  };
+
+  const closeDelete = () => {
+    if (deleteInFlight.current) return;
+    setDeleteTarget(null);
+    setDeleteError(null);
+  };
+
+  const confirmDelete = async () => {
+    if (!deleteTarget || deleteInFlight.current) return;
+    deleteInFlight.current = true;
+    setDeleting(true);
+    setDeleteError(null);
+    try {
+      playback.unload(deleteTarget.id);
+      await deleteRecording(deleteTarget.id);
+      await library.reload();
+      setDeleteTarget(null);
+    } catch (cause) {
+      setDeleteError(toMessage(cause));
+      await library.reload();
+    } finally {
+      deleteInFlight.current = false;
+      setDeleting(false);
+    }
   };
 
   return (
@@ -77,7 +107,10 @@ export default function HomeScreen() {
             playerDurationMs={playback.durationMs}
             onToggle={() => void playback.toggle(item)}
             onRename={() => setRenaming(item)}
+            onDelete={() => setDeleteTarget(item)}
+            deleting={deleting && deleteTarget?.id === item.id}
             onSkip={(direction) => void playback.skip(direction)}
+            onSeek={(seconds) => void playback.seek(seconds)}
           />
         )}
       />
@@ -91,6 +124,25 @@ export default function HomeScreen() {
           }}
         />
       ) : null}
+      {deleteTarget ? (
+        <Modal animationType="slide" onRequestClose={closeDelete}>
+          <Screen>
+            <View style={styles.deleteContent}>
+              <AppText variant="section">Delete recording?</AppText>
+              <AppText>{`“${deleteTarget.title}” will be permanently deleted.`}</AppText>
+              {deleteError ? <StatusBanner message={deleteError} /> : null}
+              <View style={styles.search}>
+                <CompactAction label="Cancel" onPress={closeDelete} disabled={deleting} />
+                <CompactAction
+                  label={deleting ? "Deleting…" : "Delete recording"}
+                  onPress={() => void confirmDelete()}
+                  disabled={deleting}
+                />
+              </View>
+            </View>
+          </Screen>
+        </Modal>
+      ) : null}
     </Screen>
   );
 }
@@ -99,4 +151,5 @@ const styles = StyleSheet.create({
   heading: { marginBottom: SPACING.sm },
   search: { flexDirection: "row", flexWrap: "wrap", gap: SPACING.sm, marginBottom: SPACING.md },
   searchInput: { flex: 1, minWidth: 120 },
+  deleteContent: { gap: SPACING.md },
 });
