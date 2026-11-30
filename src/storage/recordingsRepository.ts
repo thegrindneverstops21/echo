@@ -18,6 +18,7 @@ export interface Recording {
   durationMs: number | null;
   fileSizeBytes: number | null;
   state: RecordingState;
+  recovered: boolean;
 }
 
 interface RecordingRow {
@@ -28,10 +29,11 @@ interface RecordingRow {
   duration_ms: number | null;
   file_size_bytes: number | null;
   state: RecordingState;
+  recovered: number;
 }
 
 const COLUMNS =
-  "id, title, relative_filename, created_at_ms, duration_ms, file_size_bytes, state";
+  "id, title, relative_filename, created_at_ms, duration_ms, file_size_bytes, state, recovered";
 
 function toRecording(row: RecordingRow): Recording {
   return {
@@ -42,6 +44,7 @@ function toRecording(row: RecordingRow): Recording {
     durationMs: row.duration_ms,
     fileSizeBytes: row.file_size_bytes,
     state: row.state,
+    recovered: row.recovered === 1,
   };
 }
 
@@ -67,6 +70,7 @@ export interface ReadyFacts {
   durationMs: number;
   fileSizeBytes: number;
   nowMs: number;
+  recovered?: boolean;
 }
 
 export async function markReady(facts: ReadyFacts): Promise<void> {
@@ -74,13 +78,14 @@ export async function markReady(facts: ReadyFacts): Promise<void> {
   await db.runAsync(
     `UPDATE recordings
         SET relative_filename = ?, duration_ms = ?, file_size_bytes = ?,
-            updated_at_ms = ?, state = 'ready'
+            updated_at_ms = ?, recovered = ?, state = 'ready'
       WHERE id = ?`,
     [
       facts.relativeFilename,
       facts.durationMs,
       facts.fileSizeBytes,
       facts.nowMs,
+      facts.recovered ? 1 : 0,
       facts.id,
     ],
   );
@@ -107,7 +112,7 @@ export async function getById(id: string): Promise<Recording | null> {
 export async function listArchive(): Promise<Recording[]> {
   const db = await getDatabase();
   const rows = await db.getAllAsync<RecordingRow>(
-    `SELECT ${COLUMNS} FROM recordings WHERE state IN ('ready', 'unavailable', 'purging') ORDER BY created_at_ms DESC`,
+    `SELECT ${COLUMNS} FROM recordings WHERE state IN ('ready', 'unavailable', 'purging', 'failed') ORDER BY created_at_ms DESC`,
   );
   return rows.map((row) => {
     const recording = toRecording(row);
@@ -121,10 +126,18 @@ export async function listArchive(): Promise<Recording[]> {
   });
 }
 
+export async function listInterruptedCaptures(): Promise<Recording[]> {
+  const db = await getDatabase();
+  const rows = await db.getAllAsync<RecordingRow>(
+    `SELECT ${COLUMNS} FROM recordings WHERE state IN ('capturing', 'saving')`,
+  );
+  return rows.map(toRecording);
+}
+
 export async function deleteRecording(id: string): Promise<void> {
   const db = await getDatabase();
   await db.runAsync(
-    "UPDATE recordings SET state = 'purging', updated_at_ms = ? WHERE id = ? AND state IN ('ready', 'unavailable')",
+    "UPDATE recordings SET state = 'purging', updated_at_ms = ? WHERE id = ? AND state IN ('ready', 'unavailable', 'failed')",
     [Date.now(), id],
   );
   const recording = await getById(id);
@@ -147,7 +160,7 @@ export async function renameRecording(id: string, title: string): Promise<void> 
 
   const db = await getDatabase();
   const result = await db.runAsync(
-    "UPDATE recordings SET title = ?, updated_at_ms = ? WHERE id = ? AND state IN ('ready', 'unavailable')",
+    "UPDATE recordings SET title = ?, updated_at_ms = ? WHERE id = ? AND state IN ('ready', 'unavailable', 'failed')",
     [trimmed, Date.now(), id],
   );
   if (result.changes !== 1) throw new Error("This recording is no longer available.");
