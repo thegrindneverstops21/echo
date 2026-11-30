@@ -19,6 +19,7 @@ export interface Recording {
   fileSizeBytes: number | null;
   state: RecordingState;
   recovered: boolean;
+  purgeAfterMs: number | null;
 }
 
 interface RecordingRow {
@@ -30,10 +31,11 @@ interface RecordingRow {
   file_size_bytes: number | null;
   state: RecordingState;
   recovered: number;
+  purge_after_ms: number | null;
 }
 
 const COLUMNS =
-  "id, title, relative_filename, created_at_ms, duration_ms, file_size_bytes, state, recovered";
+  "id, title, relative_filename, created_at_ms, duration_ms, file_size_bytes, state, recovered, purge_after_ms";
 
 function toRecording(row: RecordingRow): Recording {
   return {
@@ -45,6 +47,7 @@ function toRecording(row: RecordingRow): Recording {
     fileSizeBytes: row.file_size_bytes,
     state: row.state,
     recovered: row.recovered === 1,
+    purgeAfterMs: row.purge_after_ms,
   };
 }
 
@@ -111,8 +114,22 @@ export async function getById(id: string): Promise<Recording | null> {
 
 export async function listArchive(): Promise<Recording[]> {
   const db = await getDatabase();
+  const expired = await db.getAllAsync<{ id: string }>(
+    "SELECT id FROM recordings WHERE state = 'pending_delete' AND purge_after_ms <= ?",
+    [Date.now()],
+  );
+  for (const { id } of expired) {
+    const claim = await db.runAsync(
+      "UPDATE recordings SET state = 'purging' WHERE id = ? AND state = 'pending_delete' AND purge_after_ms <= ?",
+      [id, Date.now()],
+    );
+    if (claim.changes === 1) {
+      // A failed purge remains visible in the archive with a retry action.
+      await purgeRecording(id).catch(() => undefined);
+    }
+  }
   const rows = await db.getAllAsync<RecordingRow>(
-    `SELECT ${COLUMNS} FROM recordings WHERE state IN ('ready', 'unavailable', 'purging', 'failed') ORDER BY created_at_ms DESC`,
+    `SELECT ${COLUMNS} FROM recordings WHERE state IN ('ready', 'unavailable', 'pending_delete', 'purging', 'failed') ORDER BY created_at_ms DESC`,
   );
   return rows.map((row) => {
     const recording = toRecording(row);
@@ -134,12 +151,34 @@ export async function listInterruptedCaptures(): Promise<Recording[]> {
   return rows.map(toRecording);
 }
 
-export async function deleteRecording(id: string): Promise<void> {
+const DELETE_UNDO_MS = 5000;
+
+export async function scheduleRecordingDeletion(id: string): Promise<void> {
   const db = await getDatabase();
-  await db.runAsync(
-    "UPDATE recordings SET state = 'purging', updated_at_ms = ? WHERE id = ? AND state IN ('ready', 'unavailable', 'failed')",
-    [Date.now(), id],
+  const now = Date.now();
+  const result = await db.runAsync(
+    `UPDATE recordings SET state_before_delete = state, state = 'pending_delete',
+       updated_at_ms = ?, purge_after_ms = ?
+       WHERE id = ? AND state IN ('ready', 'unavailable', 'failed')`,
+    [now, now + DELETE_UNDO_MS, id],
   );
+  if (result.changes !== 1) throw new Error("This recording is no longer available.");
+}
+
+export async function undoRecordingDeletion(id: string): Promise<boolean> {
+  const db = await getDatabase();
+  const now = Date.now();
+  const result = await db.runAsync(
+    `UPDATE recordings SET state = state_before_delete, state_before_delete = NULL,
+       purge_after_ms = NULL, updated_at_ms = ?
+       WHERE id = ? AND state = 'pending_delete' AND purge_after_ms > ?`,
+    [now, id, now],
+  );
+  return result.changes === 1;
+}
+
+export async function purgeRecording(id: string): Promise<void> {
+  const db = await getDatabase();
   const recording = await getById(id);
   if (!recording || recording.state !== "purging") return;
 

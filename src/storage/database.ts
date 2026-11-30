@@ -17,6 +17,8 @@ const MIGRATIONS: readonly string[] = [
   );
   CREATE INDEX idx_recordings_state_created ON recordings (state, created_at_ms DESC);`,
   "CREATE TABLE preferences (key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL);",
+  `ALTER TABLE recordings ADD COLUMN purge_after_ms INTEGER;
+   ALTER TABLE recordings ADD COLUMN state_before_delete TEXT;`,
 ];
 
 let dbPromise: Promise<SQLiteDatabase> | null = null;
