@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { router } from "expo-router";
-import { FlatList, Modal, StyleSheet, View } from "react-native";
+import { Alert, FlatList, Modal, ScrollView, StyleSheet, View } from "react-native";
 import { Screen } from "../shared/ui/Screen";
 import { AppText } from "../shared/ui/AppText";
 import { StatusBanner } from "../shared/ui/StatusBanner";
@@ -9,7 +9,8 @@ import { RecordingRow } from "../features/player/RecordingRow";
 import { useLibrary } from "../features/library/useLibrary";
 import { ArchiveInput } from "../features/library/ArchiveInput";
 import { RenameRecordingDialog } from "../features/library/RenameRecordingDialog";
-import { CompactAction } from "../shared/ui/PrimaryAction";
+import { CompactAction, PrimaryAction } from "../shared/ui/PrimaryAction";
+import { readCaptureMode } from "../storage/captureMode";
 import { deleteRecording, type Recording } from "../storage/recordingsRepository";
 import { toMessage } from "../shared/errors";
 import { useRecorderSession } from "../audio/useRecorderSession";
@@ -19,7 +20,14 @@ import { SPACING } from "../theme/tokens";
 export default function HomeScreen() {
   const library = useLibrary();
   const playback = usePlayback();
-  const session = useRecorderSession(() => void library.reload());
+  const [recorderOpen, setRecorderOpen] = useState(false);
+  const [openingRecorder, setOpeningRecorder] = useState(false);
+  const [recorderError, setRecorderError] = useState<string | null>(null);
+  const openingRecorderRef = useRef(false);
+  const session = useRecorderSession(() => {
+    setRecorderOpen(false);
+    void library.reload();
+  });
   const [search, setSearch] = useState("");
   const [renaming, setRenaming] = useState<Recording | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Recording | null>(null);
@@ -34,6 +42,34 @@ export default function HomeScreen() {
   const startRecording = () => {
     playback.pause();
     void session.start();
+  };
+
+  const openRecorder = async () => {
+    if (openingRecorderRef.current) return;
+    openingRecorderRef.current = true;
+    setOpeningRecorder(true);
+    setRecorderError(null);
+    try {
+      const mode = await readCaptureMode();
+      session.reset();
+      setRecorderOpen(true);
+      if (mode === "quick") startRecording();
+    } catch (cause) {
+      setRecorderError(toMessage(cause));
+    } finally {
+      openingRecorderRef.current = false;
+      setOpeningRecorder(false);
+    }
+  };
+
+  const closeRecorder = () => {
+    if (session.phase === "idle") setRecorderOpen(false);
+    if (session.phase === "recording") {
+      Alert.alert("Stop and save?", "Your recording will be saved to the archive.", [
+        { text: "Keep recording", style: "cancel" },
+        { text: "Stop and save", onPress: () => void session.stop() },
+      ]);
+    }
   };
 
   const closeDelete = () => {
@@ -72,14 +108,13 @@ export default function HomeScreen() {
             <AppText variant="display">ECHO</AppText>
             <CompactAction
               label="Settings"
-              disabled={session.phase !== "idle"}
+              disabled={openingRecorder}
               onPress={() => router.push("/settings")}
             />
-            <RecorderPanel
-              {...session}
-              onStart={startRecording}
-              onStop={() => void session.stop()}
-            />
+            <View style={styles.recordAction}>
+              <PrimaryAction kind="record" label="Record" disabled={openingRecorder} onPress={() => void openRecorder()} />
+            </View>
+            {recorderError ? <StatusBanner message={recorderError} /> : null}
             {playback.error ? <StatusBanner message={playback.error} /> : null}
             {library.error ? <StatusBanner message={library.error} /> : null}
             <AppText variant="section" style={styles.heading}>
@@ -120,6 +155,19 @@ export default function HomeScreen() {
           />
         )}
       />
+      {recorderOpen ? (
+        <Modal animationType="slide" onRequestClose={closeRecorder}>
+          <Screen>
+            <ScrollView contentContainerStyle={styles.recorderContent}>
+              <AppText variant="display" accessibilityRole="header">Recorder</AppText>
+              {session.phase === "idle" ? (
+                <CompactAction label="Back to recordings" onPress={closeRecorder} />
+              ) : null}
+              <RecorderPanel {...session} onStart={startRecording} onStop={() => void session.stop()} />
+            </ScrollView>
+          </Screen>
+        </Modal>
+      ) : null}
       {renaming ? (
         <RenameRecordingDialog
           recording={renaming}
@@ -155,6 +203,8 @@ export default function HomeScreen() {
 
 const styles = StyleSheet.create({
   heading: { marginBottom: SPACING.sm },
+  recordAction: { marginVertical: SPACING.lg },
+  recorderContent: { gap: SPACING.md, paddingVertical: SPACING.lg },
   search: { flexDirection: "row", flexWrap: "wrap", gap: SPACING.sm, marginBottom: SPACING.md },
   searchInput: { flex: 1, minWidth: 120 },
   deleteContent: { gap: SPACING.md },

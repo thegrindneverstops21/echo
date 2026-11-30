@@ -8,11 +8,32 @@ import { CompactAction } from "../shared/ui/PrimaryAction";
 import { Screen } from "../shared/ui/Screen";
 import { StatusBanner } from "../shared/ui/StatusBanner";
 import { SPACING } from "../theme/tokens";
+import { readCaptureMode, saveCaptureMode, type CaptureMode } from "../storage/captureMode";
 
 export default function SettingsScreen() {
   const [permission, setPermission] = useState("Checking microphone access…");
   const [blocked, setBlocked] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [mode, setMode] = useState<CaptureMode | null>(null);
+  const [savingMode, setSavingMode] = useState(false);
+  const [modeError, setModeError] = useState<string | null>(null);
+
+  useEffect(() => {
+    void readCaptureMode().then(setMode, (cause) => setModeError(toMessage(cause)));
+  }, []);
+
+  const changeMode = async (next: CaptureMode) => {
+    setSavingMode(true);
+    setModeError(null);
+    try {
+      await saveCaptureMode(next);
+      setMode(next);
+    } catch (cause) {
+      setModeError(toMessage(cause));
+    } finally {
+      setSavingMode(false);
+    }
+  };
 
   useEffect(() => {
     let mounted = true;
@@ -46,6 +67,14 @@ export default function SettingsScreen() {
       <ScrollView contentContainerStyle={styles.content}>
         <CompactAction label="Back to recordings" onPress={() => router.dismissTo("/")} />
         <AppText variant="display" accessibilityRole="header">Settings</AppText>
+        <AppText variant="section" accessibilityRole="header">Capture mode</AppText>
+        <AppText tone="textMuted">
+          {mode ? (mode === "quick" ? "Current mode: Quick" : "Current mode: Prepared") : modeError ? "Capture mode unavailable" : "Loading capture mode…"}
+        </AppText>
+        <AppText>Quick starts after microphone checks. Prepared waits for you to tap Start recording.</AppText>
+        <CompactAction label="Use Quick" disabled={savingMode || mode === "quick" || (!mode && !modeError)} onPress={() => void changeMode("quick")} />
+        <CompactAction label="Use Prepared" disabled={savingMode || mode === "prepared" || (!mode && !modeError)} onPress={() => void changeMode("prepared")} />
+        {modeError ? <StatusBanner message={modeError} /> : null}
         <AppText variant="section" accessibilityRole="header">Microphone</AppText>
         <AppText tone="textMuted">{permission}</AppText>
         <AppText>Echo asks for microphone access when you start a recording.</AppText>
