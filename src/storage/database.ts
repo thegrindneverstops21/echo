@@ -16,6 +16,7 @@ const MIGRATIONS: readonly string[] = [
     recovered INTEGER NOT NULL DEFAULT 0
   );
   CREATE INDEX idx_recordings_state_created ON recordings (state, created_at_ms DESC);`,
+  "CREATE TABLE preferences (key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL);",
 ];
 
 let dbPromise: Promise<SQLiteDatabase> | null = null;

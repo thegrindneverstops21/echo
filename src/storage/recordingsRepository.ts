@@ -1,5 +1,5 @@
 import { getDatabase } from "./database";
-import { resolveAudioFile } from "./audioFiles";
+import { inspectAudioFile, resolveAudioFile } from "./audioFiles";
 
 export type RecordingState =
   | "capturing"
@@ -107,15 +107,24 @@ export async function getById(id: string): Promise<Recording | null> {
 export async function listArchive(): Promise<Recording[]> {
   const db = await getDatabase();
   const rows = await db.getAllAsync<RecordingRow>(
-    `SELECT ${COLUMNS} FROM recordings WHERE state IN ('ready', 'purging') ORDER BY created_at_ms DESC`,
+    `SELECT ${COLUMNS} FROM recordings WHERE state IN ('ready', 'unavailable', 'purging') ORDER BY created_at_ms DESC`,
   );
-  return rows.map(toRecording);
+  return rows.map((row) => {
+    const recording = toRecording(row);
+    if (recording.state === "ready") {
+      const path = recording.relativeFilename;
+      if (!path || !inspectAudioFile(path).exists) {
+        recording.state = "unavailable";
+      }
+    }
+    return recording;
+  });
 }
 
 export async function deleteRecording(id: string): Promise<void> {
   const db = await getDatabase();
   await db.runAsync(
-    "UPDATE recordings SET state = 'purging', updated_at_ms = ? WHERE id = ? AND state = 'ready'",
+    "UPDATE recordings SET state = 'purging', updated_at_ms = ? WHERE id = ? AND state IN ('ready', 'unavailable')",
     [Date.now(), id],
   );
   const recording = await getById(id);
@@ -138,7 +147,7 @@ export async function renameRecording(id: string, title: string): Promise<void> 
 
   const db = await getDatabase();
   const result = await db.runAsync(
-    "UPDATE recordings SET title = ?, updated_at_ms = ? WHERE id = ? AND state = 'ready'",
+    "UPDATE recordings SET title = ?, updated_at_ms = ? WHERE id = ? AND state IN ('ready', 'unavailable')",
     [trimmed, Date.now(), id],
   );
   if (result.changes !== 1) throw new Error("This recording is no longer available.");
