@@ -1,4 +1,5 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { AppState } from "react-native";
 import { useAudioRecorder } from "expo-audio";
 import { randomUUID } from "expo-crypto";
 import { toMessage } from "../shared/errors";
@@ -13,7 +14,7 @@ import { ensureMicAccess, type MicAccess } from "./permissions";
 import { RECORDING_OPTIONS } from "./recordingOptions";
 import { useMeterPolling } from "./useMeterPolling";
 
-export type RecorderPhase = "idle" | "preparing" | "recording" | "finalising";
+export type RecorderPhase = "idle" | "preparing" | "recording" | "paused" | "finalising";
 
 export interface SessionError {
   message: string;
@@ -55,7 +56,53 @@ export function useRecorderSession(onSaved: (recording: Recording) => void) {
     setElapsedMs(sample.timeMs);
     setLevelDb(sample.db);
   }, []);
-  useMeterPolling(recorder, phase === "recording", onSample);
+  const onInterrupted = useCallback(() => {
+    if (phaseRef.current !== "recording") return;
+    setLevelDb(null);
+    moveTo("paused");
+    setError({
+      message: "Recording was interrupted. Resume if available, or stop and save.",
+      canOpenSettings: false,
+    });
+  }, [moveTo]);
+  useMeterPolling(recorder, phase === "recording", onSample, onInterrupted);
+
+  const pauseForBackground = useCallback(() => {
+    if (phaseRef.current !== "recording") return;
+    try {
+      if (recorder.getStatus().isRecording) recorder.pause();
+    } catch {
+      setError({
+        message: "Echo could not pause recording. Return to Echo and stop to save.",
+        canOpenSettings: false,
+      });
+      return;
+    }
+    onInterrupted();
+  }, [recorder, onInterrupted]);
+
+  useEffect(() => {
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state === "background") pauseForBackground();
+    });
+    return () => subscription.remove();
+  }, [pauseForBackground]);
+
+  const resume = () => {
+    if (busyRef.current || phaseRef.current !== "paused") return;
+    try {
+      const status = recorder.getStatus();
+      if (!status.canRecord || status.mediaServicesDidReset) {
+        setError({ message: "This recording cannot resume. Stop and save to keep available audio.", canOpenSettings: false });
+        return;
+      }
+      recorder.record();
+      setError(null);
+      moveTo("recording");
+    } catch (cause) {
+      setError({ message: toMessage(cause), canOpenSettings: false });
+    }
+  };
 
   const fail = useCallback(
     async (cause: unknown) => {
@@ -87,16 +134,18 @@ export function useRecorderSession(onSaved: (recording: Recording) => void) {
       setElapsedMs(0);
       await beginCapture(recorder, id);
       moveTo("recording");
+      if (AppState.currentState === "background") pauseForBackground();
     } catch (cause) {
       await fail(cause);
     } finally {
       busyRef.current = false;
     }
-  }, [recorder, moveTo, fail]);
+  }, [recorder, moveTo, fail, pauseForBackground]);
 
   const stop = useCallback(async () => {
     const id = sessionIdRef.current;
-    if (busyRef.current || phaseRef.current !== "recording" || !id) return;
+    const canStop = phaseRef.current === "recording" || phaseRef.current === "paused";
+    if (busyRef.current || !canStop || !id) return;
     busyRef.current = true;
     moveTo("finalising");
     try {
@@ -118,5 +167,5 @@ export function useRecorderSession(onSaved: (recording: Recording) => void) {
     setSummary(null);
   };
 
-  return { phase, elapsedMs, levelDb, error, summary, start, stop, reset };
+  return { phase, elapsedMs, levelDb, error, summary, start, resume, stop, reset };
 }

@@ -7,13 +7,18 @@ export function useMeterPolling(
   recorder: AudioRecorder,
   active: boolean,
   onSample: (sample: MeterSample) => void,
+  onInterrupted: () => void,
 ): void {
   useEffect(() => {
     if (!active) return undefined;
     const timer = setInterval(() => {
       const status = recorder.getStatus();
+      if (!status.isRecording || status.mediaServicesDidReset) {
+        onInterrupted();
+        return;
+      }
       onSample({ timeMs: status.durationMillis, db: status.metering ?? null });
     }, METERING_POLL_MS);
     return () => clearInterval(timer);
-  }, [recorder, active, onSample]);
+  }, [recorder, active, onSample, onInterrupted]);
 }
