@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { router } from "expo-router";
 import { FlatList, Modal, StyleSheet, View } from "react-native";
 import { Screen } from "../shared/ui/Screen";
 import { AppText } from "../shared/ui/AppText";
@@ -69,6 +70,11 @@ export default function HomeScreen() {
         ListHeaderComponent={
           <View>
             <AppText variant="display">ECHO</AppText>
+            <CompactAction
+              label="Settings"
+              disabled={session.phase !== "idle"}
+              onPress={() => router.push("/settings")}
+            />
             <RecorderPanel
               {...session}
               onStart={startRecording}
