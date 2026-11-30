@@ -11,7 +11,7 @@ import { ArchiveInput } from "../features/library/ArchiveInput";
 import { RenameRecordingDialog } from "../features/library/RenameRecordingDialog";
 import { CompactAction, PrimaryAction } from "../shared/ui/PrimaryAction";
 import { readCaptureMode } from "../storage/captureMode";
-import { deleteRecording, type Recording } from "../storage/recordingsRepository";
+import { purgeRecording, scheduleRecordingDeletion, undoRecordingDeletion, type Recording } from "../storage/recordingsRepository";
 import { toMessage } from "../shared/errors";
 import { useRecorderSession } from "../audio/useRecorderSession";
 import { usePlayback } from "../audio/usePlayback";
@@ -33,11 +33,13 @@ export default function HomeScreen() {
   const [deleteTarget, setDeleteTarget] = useState<Recording | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [undoError, setUndoError] = useState<string | null>(null);
   const deleteInFlight = useRef(false);
   const query = search.trim().toLowerCase();
-  const recordings = query
-    ? library.items.filter((item) => item.title.toLowerCase().includes(query))
-    : library.items;
+  const recordings = library.items.filter((item) =>
+    item.state !== "pending_delete" && (!query || item.title.toLowerCase().includes(query)),
+  );
+  const pendingDeletes = library.items.filter((item) => item.state === "pending_delete");
 
   const startRecording = () => {
     playback.pause();
@@ -85,7 +87,12 @@ export default function HomeScreen() {
     setDeleteError(null);
     try {
       playback.unload(deleteTarget.id);
-      await deleteRecording(deleteTarget.id);
+      if (deleteTarget.state === "purging") {
+        await purgeRecording(deleteTarget.id);
+      } else {
+        setUndoError(null);
+        await scheduleRecordingDeletion(deleteTarget.id);
+      }
       await library.reload();
       setDeleteTarget(null);
     } catch (cause) {
@@ -97,8 +104,30 @@ export default function HomeScreen() {
     }
   };
 
+  const undoDelete = async (id: string) => {
+    setUndoError(null);
+    try {
+      if (!(await undoRecordingDeletion(id))) {
+        setUndoError("The undo window has closed.");
+      }
+    } catch (cause) {
+      setUndoError(toMessage(cause));
+    } finally {
+      await library.reload();
+    }
+  };
+
   return (
     <Screen>
+      {undoError ? <StatusBanner message={undoError} /> : null}
+      {pendingDeletes.map((item) => (
+        <View key={item.id} style={styles.undo}>
+          <AppText style={styles.undoTitle} numberOfLines={2} accessibilityLiveRegion="polite">
+            {`Removed “${item.title}”`}
+          </AppText>
+          <CompactAction label="Undo" accessibilityHint={`Restore ${item.title}`} onPress={() => void undoDelete(item.id)} />
+        </View>
+      ))}
       <FlatList
         data={recordings}
         keyboardShouldPersistTaps="handled"
@@ -183,7 +212,11 @@ export default function HomeScreen() {
           <Screen>
             <View style={styles.deleteContent}>
               <AppText variant="section">Delete recording?</AppText>
-              <AppText>{`“${deleteTarget.title}” will be permanently deleted.`}</AppText>
+              <AppText>
+                {deleteTarget.state === "purging"
+                  ? `Finish permanently deleting “${deleteTarget.title}”.`
+                  : `Remove “${deleteTarget.title}”? You’ll have 5 seconds to undo.`}
+              </AppText>
               {deleteError ? <StatusBanner message={deleteError} /> : null}
               <View style={styles.search}>
                 <CompactAction label="Cancel" onPress={closeDelete} disabled={deleting} />
@@ -203,6 +236,8 @@ export default function HomeScreen() {
 
 const styles = StyleSheet.create({
   heading: { marginBottom: SPACING.sm },
+  undo: { flexDirection: "row", alignItems: "center", gap: SPACING.sm, paddingVertical: SPACING.xs },
+  undoTitle: { flex: 1 },
   recordAction: { marginVertical: SPACING.lg },
   recorderContent: { gap: SPACING.md, paddingVertical: SPACING.lg },
   search: { flexDirection: "row", flexWrap: "wrap", gap: SPACING.sm, marginBottom: SPACING.md },
