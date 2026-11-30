@@ -41,6 +41,12 @@ export function RecordingRow(props: Props) {
         {recording.state === "unavailable" ? (
           <AppText variant="meta" tone="textMuted">Audio file missing</AppText>
         ) : null}
+        {recording.state === "failed" ? (
+          <AppText variant="meta" tone="textMuted">Recording could not be saved</AppText>
+        ) : null}
+        {recording.state === "ready" && recording.recovered ? (
+          <AppText variant="meta" tone="textMuted">Recovered recording</AppText>
+        ) : null}
         {recording.state === "ready" && isActive && !deleting ? <PlaybackStrip {...props} /> : null}
       </View>
       <View style={styles.actions}>
