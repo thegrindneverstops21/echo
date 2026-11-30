@@ -13,6 +13,7 @@ import {
 import { ensureMicAccess, type MicAccess } from "./permissions";
 import { RECORDING_OPTIONS } from "./recordingOptions";
 import { useMeterPolling } from "./useMeterPolling";
+import { appendEchoSample, EMPTY_ENVELOPE } from "./echoEnvelope";
 
 export type RecorderPhase = "idle" | "preparing" | "recording" | "paused" | "finalising";
 
@@ -41,6 +42,7 @@ export function useRecorderSession(onSaved: (recording: Recording) => void) {
   const [levelDb, setLevelDb] = useState<number | null>(null);
   const [error, setError] = useState<SessionError | null>(null);
   const [summary, setSummary] = useState<MeterSummary | null>(null);
+  const [envelope, setEnvelope] = useState(EMPTY_ENVELOPE);
   const phaseRef = useRef<RecorderPhase>("idle");
   const busyRef = useRef(false);
   const sessionIdRef = useRef<string | null>(null);
@@ -55,6 +57,7 @@ export function useRecorderSession(onSaved: (recording: Recording) => void) {
     samplesRef.current.push(sample);
     setElapsedMs(sample.timeMs);
     setLevelDb(sample.db);
+    setEnvelope((current) => appendEchoSample(current, sample));
   }, []);
   const onInterrupted = useCallback(() => {
     if (phaseRef.current !== "recording") return;
@@ -132,6 +135,7 @@ export function useRecorderSession(onSaved: (recording: Recording) => void) {
       sessionIdRef.current = id;
       samplesRef.current = [];
       setElapsedMs(0);
+      setEnvelope(EMPTY_ENVELOPE);
       await beginCapture(recorder, id);
       moveTo("recording");
       if (AppState.currentState === "background") pauseForBackground();
@@ -165,7 +169,8 @@ export function useRecorderSession(onSaved: (recording: Recording) => void) {
     setLevelDb(null);
     setError(null);
     setSummary(null);
+    setEnvelope(EMPTY_ENVELOPE);
   };
 
-  return { phase, elapsedMs, levelDb, error, summary, start, resume, stop, reset };
+  return { phase, elapsedMs, levelDb, error, summary, envelope, start, resume, stop, reset };
 }
