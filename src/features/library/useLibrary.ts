@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useState } from "react";
 import { toMessage } from "../../shared/errors";
-import { listReady, type Recording } from "../../storage/recordingsRepository";
+import { listArchive, type Recording } from "../../storage/recordingsRepository";
 
 export function useLibrary() {
   const [items, setItems] = useState<Recording[]>([]);
   const [error, setError] = useState<string | null>(null);
 
   const reload = useCallback(() => {
-    return listReady().then(
+    return listArchive().then(
       (recordings) => {
         setItems(recordings);
         setError(null);
