@@ -54,7 +54,7 @@ export function RecorderPanel(props: Props) {
       {error ? <ErrorBlock error={error} /> : null}
       <PrimaryAction
         kind={isRecording ? "neutral" : "record"}
-        label={isRecording ? "Stop and save" : "Record"}
+        label={isRecording ? "Stop and save" : "Start recording"}
         disabled={phase === "preparing" || phase === "finalising"}
         onPress={isRecording ? onStop : onStart}
       />
