@@ -1,0 +1,69 @@
+import { useEffect, useState } from "react";
+import { getRecordingPermissionsAsync } from "expo-audio";
+import { router } from "expo-router";
+import { AppState, Linking, ScrollView, StyleSheet } from "react-native";
+import { toMessage } from "../shared/errors";
+import { AppText } from "../shared/ui/AppText";
+import { CompactAction } from "../shared/ui/PrimaryAction";
+import { Screen } from "../shared/ui/Screen";
+import { StatusBanner } from "../shared/ui/StatusBanner";
+import { SPACING } from "../theme/tokens";
+
+export default function SettingsScreen() {
+  const [permission, setPermission] = useState("Checking microphone access…");
+  const [blocked, setBlocked] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let mounted = true;
+    const refresh = () => {
+      void getRecordingPermissionsAsync().then(
+        (result) => {
+          if (!mounted) return;
+          setPermission(result.granted ? "Allowed" : "Not allowed");
+          setBlocked(!result.granted && !result.canAskAgain);
+          setError(null);
+        },
+        (cause) => {
+          if (!mounted) return;
+          setPermission("Status unavailable");
+          setError(toMessage(cause));
+        },
+      );
+    };
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state === "active") refresh();
+    });
+    refresh();
+    return () => {
+      mounted = false;
+      subscription.remove();
+    };
+  }, []);
+
+  return (
+    <Screen>
+      <ScrollView contentContainerStyle={styles.content}>
+        <CompactAction label="Back to recordings" onPress={() => router.dismissTo("/")} />
+        <AppText variant="display" accessibilityRole="header">Settings</AppText>
+        <AppText variant="section" accessibilityRole="header">Microphone</AppText>
+        <AppText tone="textMuted">{permission}</AppText>
+        <AppText>Echo asks for microphone access when you start a recording.</AppText>
+        {blocked ? (
+          <CompactAction
+            label="Open system settings"
+            onPress={() => void Linking.openSettings().catch((cause) => setError(toMessage(cause)))}
+          />
+        ) : null}
+        {error ? <StatusBanner message={error} /> : null}
+        <AppText variant="section" accessibilityRole="header">Privacy and storage</AppText>
+        <AppText>Your recordings are stored privately on this device and work offline.</AppText>
+        <CompactAction label="Help & feedback" onPress={() => router.push("/help")} />
+      </ScrollView>
+    </Screen>
+  );
+}
+
+const styles = StyleSheet.create({
+  content: { gap: SPACING.md, paddingVertical: SPACING.lg },
+});
