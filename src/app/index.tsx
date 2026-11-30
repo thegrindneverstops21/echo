@@ -66,9 +66,9 @@ export default function HomeScreen() {
 
   const closeRecorder = () => {
     if (session.phase === "idle") setRecorderOpen(false);
-    if (session.phase === "recording") {
+    if (session.phase === "recording" || session.phase === "paused") {
       Alert.alert("Stop and save?", "Your recording will be saved to the archive.", [
-        { text: "Keep recording", style: "cancel" },
+        { text: session.phase === "paused" ? "Stay paused" : "Keep recording", style: "cancel" },
         { text: "Stop and save", onPress: () => void session.stop() },
       ]);
     }
@@ -192,7 +192,7 @@ export default function HomeScreen() {
               {session.phase === "idle" ? (
                 <CompactAction label="Back to recordings" onPress={closeRecorder} />
               ) : null}
-              <RecorderPanel {...session} onStart={startRecording} onStop={() => void session.stop()} />
+              <RecorderPanel {...session} onStart={startRecording} onResume={session.resume} onStop={() => void session.stop()} />
             </ScrollView>
           </Screen>
         </Modal>
