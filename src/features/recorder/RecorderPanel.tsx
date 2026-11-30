@@ -20,12 +20,14 @@ interface Props {
   summary: MeterSummary | null;
   onStart: () => void;
   onStop: () => void;
+  onResume: () => void;
 }
 
 const STATUS_LABEL: Record<RecorderPhase, string> = {
   idle: "MIC OFF",
   preparing: "CHECKING MICROPHONE",
   recording: "RECORDING",
+  paused: "RECORDING PAUSED",
   finalising: "SAVING",
 };
 
@@ -35,6 +37,7 @@ const fmtDb = (value: number | null) =>
 export function RecorderPanel(props: Props) {
   const { phase, elapsedMs, error, onStart, onStop } = props;
   const isRecording = phase === "recording";
+  const canStop = isRecording || phase === "paused";
   return (
     <View style={styles.panel}>
       <AppText
@@ -52,11 +55,12 @@ export function RecorderPanel(props: Props) {
       </AppText>
       <MeterReadout {...props} />
       {error ? <ErrorBlock error={error} /> : null}
+      {phase === "paused" ? <PrimaryAction label="Resume recording" onPress={props.onResume} /> : null}
       <PrimaryAction
-        kind={isRecording ? "neutral" : "record"}
-        label={isRecording ? "Stop and save" : "Start recording"}
+        kind={canStop ? "neutral" : "record"}
+        label={canStop ? "Stop and save" : "Start recording"}
         disabled={phase === "preparing" || phase === "finalising"}
-        onPress={isRecording ? onStop : onStart}
+        onPress={canStop ? onStop : onStart}
       />
     </View>
   );
