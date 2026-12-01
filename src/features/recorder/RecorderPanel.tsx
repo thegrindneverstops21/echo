@@ -21,6 +21,8 @@ interface Props {
   error: SessionError | null;
   summary: MeterSummary | null;
   envelope: EchoEnvelope;
+  bookmarkCount: number;
+  mark: () => void;
   onStart: () => void;
   onStop: () => void;
   onResume: () => void;
@@ -59,6 +61,18 @@ export function RecorderPanel(props: Props) {
       <EchoRings peaks={props.envelope.peaks} />
       <MeterReadout {...props} />
       {error ? <ErrorBlock error={error} /> : null}
+      {isRecording ? (
+        <PrimaryAction
+          label={props.bookmarkCount === 100 ? "Bookmark limit reached" : "Add bookmark"}
+          disabled={props.bookmarkCount === 100}
+          onPress={props.mark}
+        />
+      ) : null}
+      {props.bookmarkCount > 0 ? (
+        <AppText variant="meta" accessibilityLiveRegion="polite">
+          {props.bookmarkCount} {props.bookmarkCount === 1 ? "bookmark" : "bookmarks"}
+        </AppText>
+      ) : null}
       {phase === "paused" ? <PrimaryAction label="Resume recording" onPress={props.onResume} /> : null}
       <PrimaryAction
         kind={canStop ? "neutral" : "record"}

@@ -1,7 +1,10 @@
 import { StyleSheet, View } from "react-native";
 import { useTheme } from "../../theme/ThemeProvider";
 
-export function EchoRings({ peaks }: { peaks: readonly (number | null)[] }) {
+export function EchoRings({ peaks, thumbnail = false }: {
+  peaks: readonly (number | null)[];
+  thumbnail?: boolean;
+}) {
   const { palette } = useTheme();
   const rings = peaks.length ? peaks : [null];
   return (
@@ -17,7 +20,7 @@ export function EchoRings({ peaks }: { peaks: readonly (number | null)[] }) {
                 width: `${size}%`,
                 height: `${size}%`,
                 borderColor: palette.visual,
-                borderWidth: peak === null ? 1 : 1 + 2 * peak,
+                borderWidth: thumbnail ? 1 : peak === null ? 1 : 1 + 2 * peak,
                 opacity: peak === null ? 0.3 : 0.35 + 0.65 * peak,
               },
             ]}
