@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { AppText } from "../../shared/ui/AppText";
 import { CompactAction } from "../../shared/ui/PrimaryAction";
-import { formatClock, formatDateTime } from "../../shared/format";
+import { formatClock, formatLocalTime } from "../../shared/format";
 import { MS_PER_SECOND, SKIP_SECONDS } from "../../shared/constants";
 import { MIN_TOUCH_TARGET, RADIUS, SPACING } from "../../theme/tokens";
 import { useTheme } from "../../theme/ThemeProvider";
@@ -31,52 +31,71 @@ interface Props {
 export function RecordingRow(props: Props) {
   const { recording, isActive, isPlaying, onToggle, deleting } = props;
   const { palette } = useTheme();
+  const [optionsOpen, setOptionsOpen] = useState(false);
   const verb = isActive && isPlaying ? "Pause" : "Play";
+  const runOption = (action: () => void) => {
+    setOptionsOpen(false);
+    action();
+  };
   return (
-    <View style={[styles.row, { borderBottomColor: palette.border }]}>
-      <View style={styles.artwork}>
-        <EchoRings peaks={recording.envelope?.peaks ?? []} thumbnail />
-      </View>
-      <View style={styles.text}>
-        <AppText variant="body" numberOfLines={2}>
-          {recording.title}
-        </AppText>
-        <AppText variant="meta" tone="textMuted">
-          {`${formatDateTime(recording.createdAtMs)} · ${formatClock(recording.durationMs ?? 0)}`}
-        </AppText>
-        {recording.state === "purging" ? (
-          <AppText variant="meta" tone="textMuted">Deletion incomplete</AppText>
-        ) : null}
-        {recording.state === "unavailable" ? (
-          <AppText variant="meta" tone="textMuted">Audio file missing</AppText>
-        ) : null}
-        {recording.state === "failed" ? (
-          <AppText variant="meta" tone="textMuted">Recording could not be saved</AppText>
-        ) : null}
-        {recording.state === "ready" && recording.recovered ? (
-          <AppText variant="meta" tone="textMuted">Recovered recording</AppText>
-        ) : null}
+    <View style={[styles.entry, { borderBottomColor: palette.border }]}>
+      <View style={styles.row}>
+        <View style={styles.artwork}>
+          <EchoRings peaks={recording.envelope?.peaks ?? []} thumbnail />
+        </View>
+        <View style={styles.text}>
+          <AppText variant="body" numberOfLines={2}>
+            {recording.title}
+          </AppText>
+          <AppText variant="meta" tone="textMuted">
+            {recording.durationMs === null
+              ? formatLocalTime(recording.createdAtMs)
+              : `${formatLocalTime(recording.createdAtMs)} · ${formatClock(recording.durationMs)}`}
+          </AppText>
+          {recording.state === "purging" ? (
+            <AppText variant="meta" tone="textMuted">Deletion incomplete</AppText>
+          ) : null}
+          {recording.state === "unavailable" ? (
+            <AppText variant="meta" tone="textMuted">Audio file missing</AppText>
+          ) : null}
+          {recording.state === "failed" ? (
+            <AppText variant="meta" tone="textMuted">Recording could not be saved</AppText>
+          ) : null}
+          {recording.state === "ready" && recording.recovered ? (
+            <AppText variant="meta" tone="textMuted">Recovered recording</AppText>
+          ) : null}
       </View>
       <View style={styles.actions}>
         {recording.state === "ready" ? (
-          <>
-            <CompactAction label={verb} onPress={onToggle} disabled={deleting} />
-            <CompactAction
-              label={recording.favourite ? "Unfavourite" : "Favourite"}
-              onPress={props.onFavourite}
-              disabled={deleting}
-            />
-          </>
-        ) : null}
-        {recording.state !== "purging" ? (
-          <CompactAction label="Rename" onPress={props.onRename} disabled={deleting} />
+          <CompactAction label={verb} onPress={onToggle} disabled={deleting} accessibilityHint={recording.title} />
         ) : null}
         <CompactAction
-          label={recording.state === "purging" ? "Retry delete" : "Delete"}
-          onPress={props.onDelete}
+          label={optionsOpen ? "Hide options" : "Options"}
+          accessibilityHint={recording.title}
+          onPress={() => setOptionsOpen(!optionsOpen)}
           disabled={deleting}
         />
       </View>
+    </View>
+    {optionsOpen ? (
+      <View style={styles.options}>
+        {recording.state === "ready" ? (
+          <CompactAction
+            label={recording.favourite ? "Unfavourite" : "Favourite"}
+            onPress={() => runOption(props.onFavourite)}
+            disabled={deleting}
+          />
+        ) : null}
+        {recording.state !== "purging" ? (
+          <CompactAction label="Rename" onPress={() => runOption(props.onRename)} disabled={deleting} />
+        ) : null}
+        <CompactAction
+          label={recording.state === "purging" ? "Retry delete" : "Delete"}
+          onPress={() => runOption(props.onDelete)}
+          disabled={deleting}
+        />
+      </View>
+    ) : null}
     </View>
   );
 }
@@ -138,16 +157,16 @@ export function PlaybackStrip({
 }
 
 const styles = StyleSheet.create({
+  entry: { paddingVertical: SPACING.lg, borderBottomWidth: StyleSheet.hairlineWidth, gap: SPACING.sm },
   row: {
     flexDirection: "row",
     alignItems: "flex-start",
     gap: SPACING.md,
-    paddingVertical: SPACING.lg,
-    borderBottomWidth: StyleSheet.hairlineWidth,
   },
   text: { flex: 1, gap: SPACING.xs },
   artwork: { width: 52 },
   actions: { gap: SPACING.xs },
+  options: { flexDirection: "row", flexWrap: "wrap", gap: SPACING.xs },
   seekArea: { minHeight: MIN_TOUCH_TARGET, justifyContent: "center", direction: "ltr" },
   track: { height: SPACING.sm, borderRadius: RADIUS.round, overflow: "hidden" },
   strip: {

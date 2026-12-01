@@ -106,7 +106,7 @@ function MeterReadout({ phase, levelDb, summary }: Props) {
   return (
     <View style={styles.meter}>
       <AppText variant="meta" tone="textMuted">
-        INPUT LEVEL · S04 DIAGNOSTIC
+        INPUT LEVEL
       </AppText>
       {phase === "recording" ? (
         <>
