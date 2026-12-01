@@ -11,6 +11,34 @@ export interface EchoEnvelope {
 
 export const EMPTY_ENVELOPE: EchoEnvelope = { spanMs: INITIAL_RING_MS, peaks: [] };
 
+export function encodeEchoEnvelope(envelope: EchoEnvelope): string | null {
+  if (!envelope.peaks.some((peak) => peak !== null)) return null;
+  return JSON.stringify({ version: 1, ...envelope });
+}
+
+export function decodeEchoEnvelope(payload: string | null): EchoEnvelope | null {
+  if (!payload) return null;
+  try {
+    const value = JSON.parse(payload);
+    if (
+      value?.version === 1 &&
+      Number.isSafeInteger(value.spanMs) &&
+      value.spanMs >= INITIAL_RING_MS &&
+      Array.isArray(value.peaks) &&
+      value.peaks.length <= MAX_RINGS &&
+      value.peaks.some((peak: unknown) => peak !== null) &&
+      value.peaks.every((peak: unknown) =>
+        peak === null || (typeof peak === "number" && peak >= 0 && peak <= 1),
+      )
+    ) {
+      return { spanMs: value.spanMs, peaks: value.peaks };
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
 export function appendEchoSample(
   envelope: EchoEnvelope,
   { timeMs, db }: MeterSample,

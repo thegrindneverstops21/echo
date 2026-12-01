@@ -43,6 +43,9 @@ export function useRecorderSession(onSaved: (recording: Recording) => void) {
   const [error, setError] = useState<SessionError | null>(null);
   const [summary, setSummary] = useState<MeterSummary | null>(null);
   const [envelope, setEnvelope] = useState(EMPTY_ENVELOPE);
+  const envelopeRef = useRef(EMPTY_ENVELOPE);
+  const [bookmarks, setBookmarks] = useState<number[]>([]);
+  const bookmarksRef = useRef<number[]>([]);
   const phaseRef = useRef<RecorderPhase>("idle");
   const busyRef = useRef(false);
   const sessionIdRef = useRef<string | null>(null);
@@ -54,10 +57,12 @@ export function useRecorderSession(onSaved: (recording: Recording) => void) {
   }, []);
 
   const onSample = useCallback((sample: MeterSample) => {
+    if (phaseRef.current !== "recording") return;
     samplesRef.current.push(sample);
     setElapsedMs(sample.timeMs);
     setLevelDb(sample.db);
-    setEnvelope((current) => appendEchoSample(current, sample));
+    envelopeRef.current = appendEchoSample(envelopeRef.current, sample);
+    setEnvelope(envelopeRef.current);
   }, []);
   const onInterrupted = useCallback(() => {
     if (phaseRef.current !== "recording") return;
@@ -134,7 +139,10 @@ export function useRecorderSession(onSaved: (recording: Recording) => void) {
       const id = randomUUID();
       sessionIdRef.current = id;
       samplesRef.current = [];
+      bookmarksRef.current = [];
+      setBookmarks([]);
       setElapsedMs(0);
+      envelopeRef.current = EMPTY_ENVELOPE;
       setEnvelope(EMPTY_ENVELOPE);
       await beginCapture(recorder, id);
       moveTo("recording");
@@ -153,7 +161,7 @@ export function useRecorderSession(onSaved: (recording: Recording) => void) {
     busyRef.current = true;
     moveTo("finalising");
     try {
-      const saved = await endCapture(recorder, id);
+      const saved = await endCapture(recorder, id, envelopeRef.current, bookmarksRef.current);
       setSummary(summariseMetering(samplesRef.current));
       moveTo("idle");
       onSaved(saved);
@@ -169,8 +177,21 @@ export function useRecorderSession(onSaved: (recording: Recording) => void) {
     setLevelDb(null);
     setError(null);
     setSummary(null);
+    envelopeRef.current = EMPTY_ENVELOPE;
     setEnvelope(EMPTY_ENVELOPE);
+    bookmarksRef.current = [];
+    setBookmarks([]);
   };
 
-  return { phase, elapsedMs, levelDb, error, summary, envelope, start, resume, stop, reset };
+  const mark = () => {
+    if (phaseRef.current !== "recording" || bookmarksRef.current.length >= 100) return;
+    const status = recorder.getStatus();
+    if (!status.isRecording || !Number.isFinite(status.durationMillis)) return;
+    const position = Math.max(0, Math.round(status.durationMillis));
+    if (bookmarksRef.current.at(-1) === position) return;
+    bookmarksRef.current = [...bookmarksRef.current, position];
+    setBookmarks(bookmarksRef.current);
+  };
+
+  return { phase, elapsedMs, levelDb, error, summary, envelope, bookmarkCount: bookmarks.length, start, resume, stop, reset, mark };
 }

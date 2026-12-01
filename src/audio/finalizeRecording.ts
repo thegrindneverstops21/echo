@@ -11,12 +11,15 @@ import {
   type Recording,
 } from "../storage/recordingsRepository";
 import { probeDurationMs } from "./probeDuration";
+import type { EchoEnvelope } from "./echoEnvelope";
 
 interface FinalizeInput {
   id: string;
   recorderUri: string | null;
   expectedFileName: string;
   recovered?: boolean;
+  envelope?: EchoEnvelope;
+  bookmarks?: readonly number[];
 }
 
 // Returns a recording only after file AND database state have been read back.
@@ -43,6 +46,8 @@ export async function finalizeRecording(
     fileSizeBytes: facts.sizeBytes,
     nowMs: Date.now(),
     recovered: input.recovered,
+    envelope: input.envelope,
+    bookmarks: input.bookmarks,
   });
   return verifyPersisted(input.id, relativeFilename);
 }
