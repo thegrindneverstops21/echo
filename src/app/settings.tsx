@@ -9,8 +9,18 @@ import { Screen } from "../shared/ui/Screen";
 import { StatusBanner } from "../shared/ui/StatusBanner";
 import { SPACING } from "../theme/tokens";
 import { readCaptureMode, saveCaptureMode, type CaptureMode } from "../storage/captureMode";
+import { useTheme } from "../theme/ThemeProvider";
+import type { ThemePreference } from "../storage/themePreference";
+
+const THEME_OPTIONS: { value: ThemePreference; label: string }[] = [
+  { value: "system", label: "Follow device" },
+  { value: "studio", label: "Studio light" },
+  { value: "midnight", label: "Midnight dark" },
+];
 
 export default function SettingsScreen() {
+  const theme = useTheme();
+  const [savingTheme, setSavingTheme] = useState(false);
   const [permission, setPermission] = useState("Checking microphone access…");
   const [blocked, setBlocked] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -67,6 +77,19 @@ export default function SettingsScreen() {
       <ScrollView contentContainerStyle={styles.content}>
         <CompactAction label="Back to recordings" onPress={() => router.dismissTo("/")} />
         <AppText variant="display" accessibilityRole="header">Settings</AppText>
+        <AppText variant="section" accessibilityRole="header">Appearance</AppText>
+        {THEME_OPTIONS.map(({ value, label }) => (
+          <CompactAction
+            key={value}
+            label={theme.preference === value ? label + " (selected)" : label}
+            disabled={savingTheme || !theme.preference || theme.preference === value}
+            onPress={() => {
+              setSavingTheme(true);
+              void theme.setTheme(value).finally(() => setSavingTheme(false));
+            }}
+          />
+        ))}
+        {theme.error ? <StatusBanner message={theme.error} /> : null}
         <AppText variant="section" accessibilityRole="header">Capture mode</AppText>
         <AppText tone="textMuted">
           {mode ? (mode === "quick" ? "Current mode: Quick" : "Current mode: Prepared") : modeError ? "Capture mode unavailable" : "Loading capture mode…"}

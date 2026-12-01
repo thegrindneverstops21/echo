@@ -5,13 +5,16 @@ import { Screen } from "../shared/ui/Screen";
 import { AppText } from "../shared/ui/AppText";
 import { StatusBanner } from "../shared/ui/StatusBanner";
 import { RecorderPanel } from "../features/recorder/RecorderPanel";
-import { RecordingRow } from "../features/player/RecordingRow";
+import { PlaybackStrip, RecordingRow } from "../features/player/RecordingRow";
+import { EchoRings } from "../features/recorder/EchoRings";
+import { formatClock } from "../shared/format";
+import { MS_PER_SECOND } from "../shared/constants";
 import { useLibrary } from "../features/library/useLibrary";
 import { ArchiveInput } from "../features/library/ArchiveInput";
 import { RenameRecordingDialog } from "../features/library/RenameRecordingDialog";
 import { CompactAction, PrimaryAction } from "../shared/ui/PrimaryAction";
 import { readCaptureMode } from "../storage/captureMode";
-import { purgeRecording, scheduleRecordingDeletion, undoRecordingDeletion, type Recording } from "../storage/recordingsRepository";
+import { purgeRecording, scheduleRecordingDeletion, setRecordingFavourite, undoRecordingDeletion, type Recording } from "../storage/recordingsRepository";
 import { toMessage } from "../shared/errors";
 import { useRecorderSession } from "../audio/useRecorderSession";
 import { usePlayback } from "../audio/usePlayback";
@@ -21,6 +24,7 @@ export default function HomeScreen() {
   const library = useLibrary();
   const playback = usePlayback();
   const [recorderOpen, setRecorderOpen] = useState(false);
+  const [playerExpanded, setPlayerExpanded] = useState(false);
   const [openingRecorder, setOpeningRecorder] = useState(false);
   const [recorderError, setRecorderError] = useState<string | null>(null);
   const openingRecorderRef = useRef(false);
@@ -34,12 +38,27 @@ export default function HomeScreen() {
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [undoError, setUndoError] = useState<string | null>(null);
+  const [favouriteError, setFavouriteError] = useState<string | null>(null);
   const deleteInFlight = useRef(false);
   const query = search.trim().toLowerCase();
   const recordings = library.items.filter((item) =>
     item.state !== "pending_delete" && (!query || item.title.toLowerCase().includes(query)),
   );
   const pendingDeletes = library.items.filter((item) => item.state === "pending_delete");
+  const favourites = recordings.filter((item) => item.state === "ready" && item.favourite);
+  const activeRecording = library.items.find((item) =>
+    item.state === "ready" && item.id === playback.activeId,
+  );
+
+  const toggleFavourite = async (recording: Recording) => {
+    setFavouriteError(null);
+    try {
+      await setRecordingFavourite(recording.id, !recording.favourite);
+      await library.reload();
+    } catch (cause) {
+      setFavouriteError(toMessage(cause));
+    }
+  };
 
   const startRecording = () => {
     playback.pause();
@@ -140,12 +159,10 @@ export default function HomeScreen() {
               disabled={openingRecorder}
               onPress={() => router.push("/settings")}
             />
-            <View style={styles.recordAction}>
-              <PrimaryAction kind="record" label="Record" disabled={openingRecorder} onPress={() => void openRecorder()} />
-            </View>
             {recorderError ? <StatusBanner message={recorderError} /> : null}
             {playback.error ? <StatusBanner message={playback.error} /> : null}
             {library.error ? <StatusBanner message={library.error} /> : null}
+            {favouriteError ? <StatusBanner message={favouriteError} /> : null}
             <AppText variant="section" style={styles.heading}>
               Recordings
             </AppText>
@@ -161,6 +178,26 @@ export default function HomeScreen() {
               />
               {search ? <CompactAction label="Clear search" onPress={() => setSearch("")} /> : null}
             </View>
+            {favourites.length > 0 ? (
+              <View style={styles.favourites}>
+                <AppText variant="section" accessibilityRole="header">Favourites</AppText>
+                <ScrollView horizontal keyboardShouldPersistTaps="handled" contentContainerStyle={styles.favouriteItems}>
+                  {favourites.map((item) => {
+                    const playing = playback.activeId === item.id && playback.isPlaying;
+                    return (
+                      <View key={item.id} style={styles.favouriteCard}>
+                        <AppText numberOfLines={2}>{item.title}</AppText>
+                        <CompactAction
+                          label={playing ? "Pause" : "Play"}
+                          accessibilityHint={item.title}
+                          onPress={() => void playback.toggle(item)}
+                        />
+                      </View>
+                    );
+                  })}
+                </ScrollView>
+              </View>
+            ) : null}
           </View>
         }
         ListEmptyComponent={
@@ -173,17 +210,66 @@ export default function HomeScreen() {
             recording={item}
             isActive={playback.activeId === item.id}
             isPlaying={playback.isPlaying}
-            positionMs={playback.positionMs}
-            playerDurationMs={playback.durationMs}
             onToggle={() => void playback.toggle(item)}
             onRename={() => setRenaming(item)}
+            onFavourite={() => void toggleFavourite(item)}
             onDelete={() => setDeleteTarget(item)}
             deleting={deleting && deleteTarget?.id === item.id}
-            onSkip={(direction) => void playback.skip(direction)}
-            onSeek={(seconds) => void playback.seek(seconds)}
           />
         )}
       />
+      {activeRecording ? (
+        <View style={styles.miniPlayer}>
+          <AppText numberOfLines={1}>{activeRecording.title}</AppText>
+          <AppText variant="meta" tone="textMuted">
+            {`${formatClock(playback.positionMs)} / ${formatClock(playback.durationMs || activeRecording.durationMs || 0)}`}
+          </AppText>
+          <View style={styles.playerActions}>
+            <CompactAction label={playback.isPlaying ? "Pause" : "Play"} onPress={() => void playback.toggle(activeRecording)} />
+            <CompactAction label="Open player" onPress={() => setPlayerExpanded(true)} />
+            <CompactAction label="Close player" onPress={() => playback.unload(activeRecording.id)} />
+          </View>
+        </View>
+      ) : null}
+      <View style={styles.recordAction}>
+        <PrimaryAction kind="record" label="Record" disabled={openingRecorder} onPress={() => void openRecorder()} />
+      </View>
+      {playerExpanded && activeRecording ? (
+        <Modal animationType="slide" onRequestClose={() => setPlayerExpanded(false)}>
+          <Screen>
+            <ScrollView contentContainerStyle={styles.recorderContent}>
+              <CompactAction label="Back to recordings" onPress={() => setPlayerExpanded(false)} />
+              <AppText variant="display" accessibilityRole="header">{activeRecording.title}</AppText>
+              <EchoRings peaks={activeRecording.envelope?.peaks ?? []} />
+              {playback.error ? <StatusBanner message={playback.error} /> : null}
+              <PlaybackStrip
+                recording={activeRecording}
+                positionMs={playback.positionMs}
+                playerDurationMs={playback.durationMs}
+                onSkip={(direction) => void playback.skip(direction)}
+                onSeek={(seconds) => void playback.seek(seconds)}
+              />
+              <PrimaryAction label={playback.isPlaying ? "Pause" : "Play"} onPress={() => void playback.toggle(activeRecording)} />
+              {activeRecording.bookmarks.length > 0 ? (
+                <View style={styles.favourites}>
+                  <AppText variant="section" accessibilityRole="header">Bookmarks</AppText>
+                  <View style={styles.playerActions}>
+                    {activeRecording.bookmarks.map((position, index) => (
+                      <CompactAction
+                        key={position}
+                        label={formatClock(position)}
+                        accessibilityHint={`Jump to bookmark ${index + 1}`}
+                        disabled={playback.durationMs <= 0}
+                        onPress={() => void playback.seek(position / MS_PER_SECOND)}
+                      />
+                    ))}
+                  </View>
+                </View>
+              ) : null}
+            </ScrollView>
+          </Screen>
+        </Modal>
+      ) : null}
       {recorderOpen ? (
         <Modal animationType="slide" onRequestClose={closeRecorder}>
           <Screen>
@@ -236,9 +322,14 @@ export default function HomeScreen() {
 
 const styles = StyleSheet.create({
   heading: { marginBottom: SPACING.sm },
+  favourites: { gap: SPACING.sm, marginBottom: SPACING.md },
+  favouriteItems: { gap: SPACING.md },
+  favouriteCard: { width: 144, gap: SPACING.xs },
   undo: { flexDirection: "row", alignItems: "center", gap: SPACING.sm, paddingVertical: SPACING.xs },
   undoTitle: { flex: 1 },
-  recordAction: { marginVertical: SPACING.lg },
+  miniPlayer: { gap: SPACING.xs, paddingTop: SPACING.sm },
+  playerActions: { flexDirection: "row", flexWrap: "wrap", gap: SPACING.xs },
+  recordAction: { marginVertical: SPACING.sm },
   recorderContent: { gap: SPACING.md, paddingVertical: SPACING.lg },
   search: { flexDirection: "row", flexWrap: "wrap", gap: SPACING.sm, marginBottom: SPACING.md },
   searchInput: { flex: 1, minWidth: 120 },
