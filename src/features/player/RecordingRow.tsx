@@ -7,19 +7,25 @@ import { MS_PER_SECOND, SKIP_SECONDS } from "../../shared/constants";
 import { MIN_TOUCH_TARGET, RADIUS, SPACING } from "../../theme/tokens";
 import { useTheme } from "../../theme/ThemeProvider";
 import type { Recording } from "../../storage/recordingsRepository";
+import { EchoRings } from "../recorder/EchoRings";
+
+interface TimelineProps {
+  recording: Recording;
+  positionMs: number;
+  playerDurationMs: number;
+  onSkip: (direction: 1 | -1) => void;
+  onSeek: (seconds: number) => void;
+}
 
 interface Props {
   recording: Recording;
   isActive: boolean;
   isPlaying: boolean;
-  positionMs: number;
-  playerDurationMs: number;
   onToggle: () => void;
   onRename: () => void;
+  onFavourite: () => void;
   onDelete: () => void;
   deleting: boolean;
-  onSkip: (direction: 1 | -1) => void;
-  onSeek: (seconds: number) => void;
 }
 
 export function RecordingRow(props: Props) {
@@ -28,6 +34,9 @@ export function RecordingRow(props: Props) {
   const verb = isActive && isPlaying ? "Pause" : "Play";
   return (
     <View style={[styles.row, { borderBottomColor: palette.border }]}>
+      <View style={styles.artwork}>
+        <EchoRings peaks={recording.envelope?.peaks ?? []} thumbnail />
+      </View>
       <View style={styles.text}>
         <AppText variant="body" numberOfLines={2}>
           {recording.title}
@@ -47,11 +56,17 @@ export function RecordingRow(props: Props) {
         {recording.state === "ready" && recording.recovered ? (
           <AppText variant="meta" tone="textMuted">Recovered recording</AppText>
         ) : null}
-        {recording.state === "ready" && isActive && !deleting ? <PlaybackStrip {...props} /> : null}
       </View>
       <View style={styles.actions}>
         {recording.state === "ready" ? (
-          <CompactAction label={verb} onPress={onToggle} disabled={deleting} />
+          <>
+            <CompactAction label={verb} onPress={onToggle} disabled={deleting} />
+            <CompactAction
+              label={recording.favourite ? "Unfavourite" : "Favourite"}
+              onPress={props.onFavourite}
+              disabled={deleting}
+            />
+          </>
         ) : null}
         {recording.state !== "purging" ? (
           <CompactAction label="Rename" onPress={props.onRename} disabled={deleting} />
@@ -66,13 +81,13 @@ export function RecordingRow(props: Props) {
   );
 }
 
-function PlaybackStrip({
+export function PlaybackStrip({
   positionMs,
   playerDurationMs,
   recording,
   onSkip,
   onSeek,
-}: Props) {
+}: TimelineProps) {
   const { palette } = useTheme();
   const [width, setWidth] = useState(0);
   const total =
@@ -131,6 +146,7 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
   text: { flex: 1, gap: SPACING.xs },
+  artwork: { width: 52 },
   actions: { gap: SPACING.xs },
   seekArea: { minHeight: MIN_TOUCH_TARGET, justifyContent: "center", direction: "ltr" },
   track: { height: SPACING.sm, borderRadius: RADIUS.round, overflow: "hidden" },
