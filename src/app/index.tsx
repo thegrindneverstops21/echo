@@ -1,15 +1,17 @@
 import { useRef, useState } from "react";
 import { router } from "expo-router";
-import { Alert, FlatList, Modal, ScrollView, StyleSheet, View } from "react-native";
+import { Alert, Modal, ScrollView, SectionList, StyleSheet, View } from "react-native";
 import { Screen } from "../shared/ui/Screen";
 import { AppText } from "../shared/ui/AppText";
 import { StatusBanner } from "../shared/ui/StatusBanner";
 import { RecorderPanel } from "../features/recorder/RecorderPanel";
 import { PlaybackStrip, RecordingRow } from "../features/player/RecordingRow";
-import { EchoRings } from "../features/recorder/EchoRings";
+import { CircularSeek } from "../features/player/CircularSeek";
+import { useTheme } from "../theme/ThemeProvider";
 import { formatClock } from "../shared/format";
 import { MS_PER_SECOND } from "../shared/constants";
 import { useLibrary } from "../features/library/useLibrary";
+import { groupRecordingsByDate } from "../features/library/groupRecordingsByDate";
 import { ArchiveInput } from "../features/library/ArchiveInput";
 import { RenameRecordingDialog } from "../features/library/RenameRecordingDialog";
 import { CompactAction, PrimaryAction } from "../shared/ui/PrimaryAction";
@@ -21,6 +23,7 @@ import { usePlayback } from "../audio/usePlayback";
 import { SPACING } from "../theme/tokens";
 
 export default function HomeScreen() {
+  const { palette } = useTheme();
   const library = useLibrary();
   const playback = usePlayback();
   const [recorderOpen, setRecorderOpen] = useState(false);
@@ -147,18 +150,26 @@ export default function HomeScreen() {
           <CompactAction label="Undo" accessibilityHint={`Restore ${item.title}`} onPress={() => void undoDelete(item.id)} />
         </View>
       ))}
-      <FlatList
-        data={recordings}
+      <SectionList
+        sections={groupRecordingsByDate(recordings)}
+        stickySectionHeadersEnabled={false}
         keyboardShouldPersistTaps="handled"
         keyExtractor={(item) => item.id}
         ListHeaderComponent={
           <View>
-            <AppText variant="display">ECHO</AppText>
-            <CompactAction
-              label="Settings"
-              disabled={openingRecorder}
-              onPress={() => router.push("/settings")}
-            />
+            <View style={styles.archiveHeader}>
+              <View accessible accessibilityLabel="Echo" style={styles.wordmark}>
+                <AppText variant="display" importantForAccessibility="no">ECH</AppText>
+                <View style={[styles.wordmarkRing, { borderColor: palette.text }]}>
+                  <View style={[styles.wordmarkInnerRing, { borderColor: palette.visual }]} />
+                </View>
+              </View>
+              <CompactAction
+                label="Settings"
+                disabled={openingRecorder}
+                onPress={() => router.push("/settings")}
+              />
+            </View>
             {recorderError ? <StatusBanner message={recorderError} /> : null}
             {playback.error ? <StatusBanner message={playback.error} /> : null}
             {library.error ? <StatusBanner message={library.error} /> : null}
@@ -205,6 +216,11 @@ export default function HomeScreen() {
             {query ? "No recordings match your search." : "No recordings yet. Press Record to capture your first one."}
           </AppText>
         }
+        renderSectionHeader={({ section }) => (
+          <AppText variant="meta" tone="textMuted" accessibilityRole="header" style={styles.dateHeading}>
+            {section.title}
+          </AppText>
+        )}
         renderItem={({ item }) => (
           <RecordingRow
             recording={item}
@@ -240,7 +256,12 @@ export default function HomeScreen() {
             <ScrollView contentContainerStyle={styles.recorderContent}>
               <CompactAction label="Back to recordings" onPress={() => setPlayerExpanded(false)} />
               <AppText variant="display" accessibilityRole="header">{activeRecording.title}</AppText>
-              <EchoRings peaks={activeRecording.envelope?.peaks ?? []} />
+              <CircularSeek
+                peaks={activeRecording.envelope?.peaks ?? []}
+                positionMs={playback.positionMs}
+                durationMs={playback.durationMs}
+                onSeek={(seconds) => void playback.seek(seconds)}
+              />
               {playback.error ? <StatusBanner message={playback.error} /> : null}
               <PlaybackStrip
                 recording={activeRecording}
@@ -321,7 +342,12 @@ export default function HomeScreen() {
 }
 
 const styles = StyleSheet.create({
+  archiveHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: SPACING.sm, marginVertical: SPACING.md },
+  wordmark: { flexDirection: "row", alignItems: "center", gap: SPACING.xs },
+  wordmarkRing: { width: 27, height: 27, borderWidth: 1.5, borderRadius: 14, alignItems: "center", justifyContent: "center" },
+  wordmarkInnerRing: { width: 15, height: 15, borderWidth: 1, borderRadius: 8 },
   heading: { marginBottom: SPACING.sm },
+  dateHeading: { marginTop: SPACING.md },
   favourites: { gap: SPACING.sm, marginBottom: SPACING.md },
   favouriteItems: { gap: SPACING.md },
   favouriteCard: { width: 144, gap: SPACING.xs },

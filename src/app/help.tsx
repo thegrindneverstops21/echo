@@ -33,7 +33,7 @@ export default function HelpScreen() {
         <AppText>Tap Record. In Prepared mode, tap Start recording when ready. Allow microphone access if asked, then tap Stop and save. Tap Play on a recording, then Open player to seek using the progress bar.</AppText>
         <AppText>Tap Add bookmark while recording to mark a moment. Open the player and tap a bookmark time to jump to it.</AppText>
         <AppText variant="section" accessibilityRole="header">Find and manage recordings</AppText>
-        <AppText>Search by title. Use Rename to change a title or Delete to remove a recording after confirmation.</AppText>
+        <AppText>Search by title. Open a recording’s Options to rename it, add it to favourites, or delete it.</AppText>
         <AppText variant="section" accessibilityRole="header">Feedback draft</AppText>
         <AppText>Write a draft and choose where to share it.</AppText>
         <ArchiveInput
