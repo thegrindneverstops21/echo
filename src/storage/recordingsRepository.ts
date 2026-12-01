@@ -1,4 +1,5 @@
 import { getDatabase } from "./database";
+import { decodeEchoEnvelope, encodeEchoEnvelope, type EchoEnvelope } from "../audio/echoEnvelope";
 import { inspectAudioFile, resolveAudioFile } from "./audioFiles";
 
 export type RecordingState =
@@ -20,6 +21,9 @@ export interface Recording {
   state: RecordingState;
   recovered: boolean;
   purgeAfterMs: number | null;
+  envelope: EchoEnvelope | null;
+  favourite: boolean;
+  bookmarks: number[];
 }
 
 interface RecordingRow {
@@ -32,10 +36,24 @@ interface RecordingRow {
   state: RecordingState;
   recovered: number;
   purge_after_ms: number | null;
+  echo_envelope: string | null;
+  favourite: number;
+  bookmarks: string;
 }
 
 const COLUMNS =
-  "id, title, relative_filename, created_at_ms, duration_ms, file_size_bytes, state, recovered, purge_after_ms";
+  "id, title, relative_filename, created_at_ms, duration_ms, file_size_bytes, state, recovered, purge_after_ms, echo_envelope, favourite, bookmarks";
+
+function readBookmarks(payload: string): number[] {
+  try {
+    const value: unknown = JSON.parse(payload);
+    return Array.isArray(value)
+      ? value.filter((position): position is number => Number.isSafeInteger(position) && position >= 0)
+      : [];
+  } catch {
+    return [];
+  }
+}
 
 function toRecording(row: RecordingRow): Recording {
   return {
@@ -48,6 +66,9 @@ function toRecording(row: RecordingRow): Recording {
     state: row.state,
     recovered: row.recovered === 1,
     purgeAfterMs: row.purge_after_ms,
+    envelope: decodeEchoEnvelope(row.echo_envelope),
+    favourite: row.favourite === 1,
+    bookmarks: readBookmarks(row.bookmarks),
   };
 }
 
@@ -74,6 +95,8 @@ export interface ReadyFacts {
   fileSizeBytes: number;
   nowMs: number;
   recovered?: boolean;
+  envelope?: EchoEnvelope;
+  bookmarks?: readonly number[];
 }
 
 export async function markReady(facts: ReadyFacts): Promise<void> {
@@ -81,7 +104,7 @@ export async function markReady(facts: ReadyFacts): Promise<void> {
   await db.runAsync(
     `UPDATE recordings
         SET relative_filename = ?, duration_ms = ?, file_size_bytes = ?,
-            updated_at_ms = ?, recovered = ?, state = 'ready'
+            updated_at_ms = ?, recovered = ?, echo_envelope = ?, bookmarks = ?, state = 'ready'
       WHERE id = ?`,
     [
       facts.relativeFilename,
@@ -89,6 +112,8 @@ export async function markReady(facts: ReadyFacts): Promise<void> {
       facts.fileSizeBytes,
       facts.nowMs,
       facts.recovered ? 1 : 0,
+      facts.envelope ? encodeEchoEnvelope(facts.envelope) : null,
+      JSON.stringify([...new Set(facts.bookmarks?.map((position) => Math.min(position, facts.durationMs)))]),
       facts.id,
     ],
   );
@@ -190,6 +215,15 @@ export async function purgeRecording(id: string): Promise<void> {
 }
 
 export const MAX_RECORDING_TITLE_LENGTH = 120;
+
+export async function setRecordingFavourite(id: string, favourite: boolean): Promise<void> {
+  const db = await getDatabase();
+  const result = await db.runAsync(
+    "UPDATE recordings SET favourite = ?, updated_at_ms = ? WHERE id = ? AND state = 'ready'",
+    [favourite ? 1 : 0, Date.now(), id],
+  );
+  if (result.changes !== 1) throw new Error("This recording is no longer available.");
+}
 
 export async function renameRecording(id: string, title: string): Promise<void> {
   const trimmed = title.trim();
