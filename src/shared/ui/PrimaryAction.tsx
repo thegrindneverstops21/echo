@@ -11,6 +11,7 @@ interface Props {
   kind?: Kind;
   disabled?: boolean;
   accessibilityHint?: string;
+  destructive?: boolean;
 }
 
 const PRIMARY_HEIGHT = 56;
@@ -64,11 +65,10 @@ export function CompactAction(props: Omit<Props, "kind">) {
       android_ripple={{ color: palette.border }}
       style={[
         styles.compact,
-        { borderColor: palette.outline },
         props.disabled && styles.disabled,
       ]}
     >
-      <AppText variant="meta">{props.label}</AppText>
+      <AppText variant="meta" tone={props.destructive ? "danger" : "text"}>{props.label}</AppText>
     </Pressable>
   );
 }
@@ -86,7 +86,6 @@ const styles = StyleSheet.create({
     minHeight: MIN_TOUCH_TARGET,
     minWidth: MIN_TOUCH_TARGET,
     borderRadius: RADIUS.md,
-    borderWidth: 1,
     alignItems: "center",
     justifyContent: "center",
     paddingHorizontal: SPACING.md,
