@@ -96,6 +96,19 @@ export function useRecorderSession(onSaved: (recording: Recording) => void) {
     return () => subscription.remove();
   }, [pauseForBackground]);
 
+  const pause = () => {
+    if (busyRef.current || phaseRef.current !== "recording") return;
+    try {
+      recorder.pause();
+      if (recorder.getStatus().isRecording) return;
+      setLevelDb(null);
+      setError(null);
+      moveTo("paused");
+    } catch (cause) {
+      setError({ message: toMessage(cause), canOpenSettings: false });
+    }
+  };
+
   const resume = () => {
     if (busyRef.current || phaseRef.current !== "paused") return;
     try {
@@ -193,5 +206,5 @@ export function useRecorderSession(onSaved: (recording: Recording) => void) {
     setBookmarks(bookmarksRef.current);
   };
 
-  return { phase, elapsedMs, levelDb, error, summary, envelope, bookmarkCount: bookmarks.length, start, resume, stop, reset, mark };
+  return { phase, elapsedMs, levelDb, error, summary, envelope, bookmarkCount: bookmarks.length, start, pause, resume, stop, reset, mark };
 }
