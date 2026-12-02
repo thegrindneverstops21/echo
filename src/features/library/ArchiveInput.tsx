@@ -1,14 +1,19 @@
+import { useState } from "react";
 import { StyleSheet, TextInput, type TextInputProps } from "react-native";
 import { useTheme } from "../../theme/ThemeProvider";
 import { FONT, MIN_TOUCH_TARGET, RADIUS, SPACING } from "../../theme/tokens";
 
 export function ArchiveInput(props: TextInputProps) {
   const { palette } = useTheme();
+  const [focused, setFocused] = useState(false);
   return (
     <TextInput
       {...props}
       placeholderTextColor={palette.textMuted}
-      style={[styles.input, { color: palette.text, borderColor: palette.outline }, props.style]}
+      onFocus={(event) => { setFocused(true); props.onFocus?.(event); }}
+      onBlur={(event) => { setFocused(false); props.onBlur?.(event); }}
+      style={[styles.input, { color: palette.text, borderColor: focused ? palette.text : palette.outline }, props.style,
+        focused && { borderWidth: 1 }]}
     />
   );
 }
