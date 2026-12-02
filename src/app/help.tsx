@@ -5,6 +5,7 @@ import { ArchiveInput } from "../features/library/ArchiveInput";
 import { toMessage } from "../shared/errors";
 import { AppText } from "../shared/ui/AppText";
 import { CompactAction } from "../shared/ui/PrimaryAction";
+import { IconAction } from "../shared/ui/IconAction";
 import { Screen } from "../shared/ui/Screen";
 import { StatusBanner } from "../shared/ui/StatusBanner";
 import { SPACING } from "../theme/tokens";
@@ -27,8 +28,8 @@ export default function HelpScreen() {
   return (
     <Screen>
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        <CompactAction label="Back to settings" onPress={() => router.dismissTo("/settings")} />
-        <AppText variant="display" accessibilityRole="header">Help & feedback</AppText>
+        <IconAction icon="back" label="Back to settings" onPress={() => router.dismissTo("/settings")} />
+        <AppText variant="section" accessibilityRole="header">Help & feedback</AppText>
         <AppText variant="section" accessibilityRole="header">Record and play</AppText>
         <AppText>Tap Record. In Prepared mode, tap Start recording when ready. Allow microphone access if asked, then tap Stop and save. Tap Play on a recording, then Open player to seek using the progress bar.</AppText>
         <AppText>Tap Add bookmark while recording to mark a moment. Open the player and tap a bookmark time to jump to it.</AppText>
