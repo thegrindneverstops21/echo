@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { AppText } from "../../shared/ui/AppText";
 import { CompactAction } from "../../shared/ui/PrimaryAction";
+import { IconAction } from "../../shared/ui/IconAction";
 import { formatClock, formatLocalTime } from "../../shared/format";
 import { MS_PER_SECOND, SKIP_SECONDS } from "../../shared/constants";
 import { MIN_TOUCH_TARGET, RADIUS, SPACING } from "../../theme/tokens";
@@ -15,6 +16,8 @@ interface TimelineProps {
   playerDurationMs: number;
   onSkip: (direction: 1 | -1) => void;
   onSeek: (seconds: number) => void;
+  playing: boolean;
+  onToggle: () => void;
 }
 
 interface Props {
@@ -38,7 +41,7 @@ export function RecordingRow(props: Props) {
     action();
   };
   return (
-    <View style={[styles.entry, { borderBottomColor: palette.border }]}>
+    <View style={[styles.entry, { borderBottomColor: palette.border, backgroundColor: isActive ? palette.surface : undefined }]}>
       <View style={styles.row}>
         <View style={styles.artwork}>
           <EchoRings peaks={recording.envelope?.peaks ?? []} thumbnail />
@@ -67,11 +70,11 @@ export function RecordingRow(props: Props) {
       </View>
       <View style={styles.actions}>
         {recording.state === "ready" ? (
-          <CompactAction label={verb} onPress={onToggle} disabled={deleting} accessibilityHint={recording.title} />
+          <IconAction icon={verb === "Pause" ? "pause" : "play"} label={verb + " " + recording.title} onPress={onToggle} disabled={deleting} />
         ) : null}
-        <CompactAction
-          label={optionsOpen ? "Hide options" : "Options"}
-          accessibilityHint={recording.title}
+        <IconAction icon="options"
+          label={(optionsOpen ? "Hide options for " : "Options for ") + recording.title}
+          expanded={optionsOpen}
           onPress={() => setOptionsOpen(!optionsOpen)}
           disabled={deleting}
         />
@@ -90,6 +93,7 @@ export function RecordingRow(props: Props) {
           <CompactAction label="Rename" onPress={() => runOption(props.onRename)} disabled={deleting} />
         ) : null}
         <CompactAction
+          destructive
           label={recording.state === "purging" ? "Retry delete" : "Delete"}
           onPress={() => runOption(props.onDelete)}
           disabled={deleting}
@@ -106,6 +110,8 @@ export function PlaybackStrip({
   recording,
   onSkip,
   onSeek,
+  playing,
+  onToggle,
 }: TimelineProps) {
   const { palette } = useTheme();
   const [width, setWidth] = useState(0);
@@ -115,10 +121,6 @@ export function PlaybackStrip({
   const progress = total > 0 ? position / total : 0;
   return (
     <View>
-      <AppText
-        variant="meta"
-        tone="signal"
-      >{`${formatClock(position)} / ${formatClock(total)}`}</AppText>
       <Pressable
         accessibilityRole="adjustable"
         accessibilityLabel="Playback position"
@@ -148,31 +150,38 @@ export function PlaybackStrip({
           <View style={[styles.track, { width: `${progress * 100}%`, backgroundColor: palette.signal }]} />
         </View>
       </Pressable>
+      <View style={styles.time}>
+        <AppText variant="meta">{formatClock(position)}</AppText>
+        <AppText variant="meta" tone="textMuted">{formatClock(total)}</AppText>
+      </View>
       <View style={styles.strip}>
-        <CompactAction label={`-${SKIP_SECONDS}s`} disabled={!playerDurationMs} onPress={() => onSkip(-1)} />
-        <CompactAction label={`+${SKIP_SECONDS}s`} disabled={!playerDurationMs} onPress={() => onSkip(1)} />
+        <IconAction icon="rewind" label={`Back ${SKIP_SECONDS} seconds`} disabled={!playerDurationMs} onPress={() => onSkip(-1)} />
+        <IconAction icon={playing ? "pause" : "play"} label={playing ? "Pause" : "Play"} tone="neutral" onPress={onToggle} />
+        <IconAction icon="forward" label={`Forward ${SKIP_SECONDS} seconds`} disabled={!playerDurationMs} onPress={() => onSkip(1)} />
       </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  entry: { paddingVertical: SPACING.lg, borderBottomWidth: StyleSheet.hairlineWidth, gap: SPACING.sm },
+  entry: { paddingVertical: SPACING.sm, borderBottomWidth: StyleSheet.hairlineWidth, gap: SPACING.xs },
   row: {
     flexDirection: "row",
-    alignItems: "flex-start",
-    gap: SPACING.md,
+    alignItems: "center",
+    gap: SPACING.xs,
   },
-  text: { flex: 1, gap: SPACING.xs },
-  artwork: { width: 52 },
-  actions: { gap: SPACING.xs },
+  text: { flex: 1, minWidth: 0, gap: SPACING.xs },
+  artwork: { width: 48 },
+  actions: { flexDirection: "row", alignItems: "center" },
   options: { flexDirection: "row", flexWrap: "wrap", gap: SPACING.xs },
   seekArea: { minHeight: MIN_TOUCH_TARGET, justifyContent: "center", direction: "ltr" },
-  track: { height: SPACING.sm, borderRadius: RADIUS.round, overflow: "hidden" },
+  track: { height: SPACING.xs, borderRadius: RADIUS.round, overflow: "hidden" },
+  time: { flexDirection: "row", justifyContent: "space-between", marginTop: -SPACING.sm },
   strip: {
     flexDirection: "row",
     alignItems: "center",
     gap: SPACING.sm,
-    flexWrap: "wrap",
+    justifyContent: "center",
+    marginTop: SPACING.md,
   },
 });
