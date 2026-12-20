@@ -16,6 +16,12 @@ const MIGRATIONS: readonly string[] = [
     recovered INTEGER NOT NULL DEFAULT 0
   );
   CREATE INDEX idx_recordings_state_created ON recordings (state, created_at_ms DESC);`,
+  "CREATE TABLE preferences (key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL);",
+  `ALTER TABLE recordings ADD COLUMN purge_after_ms INTEGER;
+   ALTER TABLE recordings ADD COLUMN state_before_delete TEXT;`,
+  "ALTER TABLE recordings ADD COLUMN echo_envelope TEXT;",
+  "ALTER TABLE recordings ADD COLUMN favourite INTEGER NOT NULL DEFAULT 0 CHECK (favourite IN (0, 1));",
+  "ALTER TABLE recordings ADD COLUMN bookmarks TEXT NOT NULL DEFAULT '[]';",
 ];
 
 let dbPromise: Promise<SQLiteDatabase> | null = null;

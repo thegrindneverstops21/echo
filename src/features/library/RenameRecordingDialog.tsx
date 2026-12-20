@@ -1,8 +1,8 @@
 import { useRef, useState } from "react";
-import { Modal, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { AppText } from "../../shared/ui/AppText";
 import { CompactAction } from "../../shared/ui/PrimaryAction";
-import { Screen } from "../../shared/ui/Screen";
+import { ActionSheet } from "../../shared/ui/ActionSheet";
 import { StatusBanner } from "../../shared/ui/StatusBanner";
 import { toMessage } from "../../shared/errors";
 import { MAX_RECORDING_TITLE_LENGTH, renameRecording, type Recording } from "../../storage/recordingsRepository";
@@ -39,10 +39,8 @@ export function RenameRecordingDialog({ recording, onClose, onSaved }: {
   };
 
   return (
-    <Modal animationType="slide" onRequestClose={cancel}>
-      <Screen>
-        <View style={styles.content}>
-          <AppText variant="section">Rename recording</AppText>
+    <ActionSheet onClose={cancel}>
+          <AppText variant="section" accessibilityRole="header">Rename recording</AppText>
           <ArchiveInput
             accessibilityLabel="Recording title"
             value={title}
@@ -61,13 +59,10 @@ export function RenameRecordingDialog({ recording, onClose, onSaved }: {
               onPress={() => void save()}
             />
           </View>
-        </View>
-      </Screen>
-    </Modal>
+    </ActionSheet>
   );
 }
 
 const styles = StyleSheet.create({
-  content: { gap: SPACING.md },
   actions: { flexDirection: "row", flexWrap: "wrap", gap: SPACING.sm },
 });

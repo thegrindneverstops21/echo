@@ -8,6 +8,7 @@ import {
 import { makeAutoTitle } from "../features/recorder/autoTitle";
 import { finalizeRecording } from "./finalizeRecording";
 import { RECORDING_OPTIONS } from "./recordingOptions";
+import type { EchoEnvelope } from "./echoEnvelope";
 
 const expectedFileName = (id: string) => `${id}${AUDIO_EXTENSION}`;
 
@@ -30,6 +31,8 @@ export async function beginCapture(
 export async function endCapture(
   recorder: AudioRecorder,
   id: string,
+  envelope: EchoEnvelope,
+  bookmarks: readonly number[],
 ): Promise<Recording> {
   const uriBeforeStop = recorder.uri;
   await recorder.stop();
@@ -37,5 +40,7 @@ export async function endCapture(
     id,
     recorderUri: recorder.uri ?? uriBeforeStop,
     expectedFileName: expectedFileName(id),
+    envelope,
+    bookmarks,
   });
 }

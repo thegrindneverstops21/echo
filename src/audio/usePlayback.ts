@@ -51,25 +51,42 @@ export function usePlayback() {
     [activeId, load, player, resume, status.playing],
   );
 
-  const skip = useCallback(
-    async (direction: 1 | -1) => {
-      if (!activeId || status.duration <= 0) return;
-      const target = status.currentTime + direction * SKIP_SECONDS;
-      await player.seekTo(Math.min(Math.max(target, 0), status.duration));
+  const seek = useCallback(
+    async (target: number) => {
+      if (!activeId || !status.isLoaded || !(status.duration > 0) || !Number.isFinite(target)) return;
+      try {
+        setError(null);
+        await player.seekTo(Math.min(Math.max(target, 0), status.duration));
+      } catch (cause) {
+        setError(toMessage(cause));
+      }
     },
-    [activeId, player, status.currentTime, status.duration],
+    [activeId, player, status.duration, status.isLoaded],
   );
 
+  const skip = (direction: 1 | -1) =>
+    seek(status.currentTime + direction * SKIP_SECONDS);
+
   const pause = useCallback(() => player.pause(), [player]);
+
+  const unload = (id: string) => {
+    if (activeId !== id) return;
+    player.pause();
+    player.replace(null);
+    setActiveId(null);
+    setError(null);
+  };
 
   return {
     activeId,
     isPlaying: status.playing,
     positionMs: Math.round(status.currentTime * MS_PER_SECOND),
-    durationMs: Math.round(status.duration * MS_PER_SECOND),
+    durationMs: status.isLoaded ? Math.round(status.duration * MS_PER_SECOND) : 0,
     error,
     toggle,
     skip,
+    seek,
     pause,
+    unload,
   };
 }

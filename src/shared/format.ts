@@ -15,16 +15,21 @@ export function formatClock(ms: number): string {
   return hours > 0 ? `${hours}:${mm}:${ss}` : `${mm}:${ss}`;
 }
 
-export function formatDateTime(ms: number): string {
-  const date = new Date(ms);
-  const day = date.toLocaleDateString(undefined, {
+export function formatLocalDate(ms: number): string {
+  return new Date(ms).toLocaleDateString(undefined, {
     day: "numeric",
     month: "short",
     year: "numeric",
   });
-  const time = date.toLocaleTimeString(undefined, {
+}
+
+export function formatLocalTime(ms: number): string {
+  return new Date(ms).toLocaleTimeString(undefined, {
     hour: "2-digit",
     minute: "2-digit",
   });
-  return `${day} · ${time}`;
+}
+
+export function formatDateTime(ms: number): string {
+  return `${formatLocalDate(ms)} · ${formatLocalTime(ms)}`;
 }
